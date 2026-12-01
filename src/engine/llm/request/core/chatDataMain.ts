@@ -4,6 +4,7 @@ import {
     resolveUnifiedModelApiKey,
     resolveUnifiedModelFlags,
     resolveUnifiedModelUrl,
+    resolveUnifiedSystemPromptMode,
     resolveUnifiedTextModel,
 } from '../../../../domain/unifiedModel'
 import type { UnifiedModel } from '../../../../domain/unifiedModel'
@@ -146,8 +147,11 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
         }
 
         const format = targ.modelInfo.format
+        const mergeSystemPromptsToTop = unifiedModel
+            ? resolveUnifiedSystemPromptMode(unifiedModel) === 'mergeTop'
+            : false
 
-        targ.formated = reformater(db, targ.formated, targ.modelInfo)
+        targ.formated = reformater(db, targ.formated, targ.modelInfo, { mergeSystemPromptsToTop })
 
         switch(format){
             case LLMFormat.OpenAICompatible:

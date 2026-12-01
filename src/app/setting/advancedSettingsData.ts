@@ -35,18 +35,6 @@ export const advancedSettingsItems: SettingItem[] = [
         id: 'adv.assetAlloc', type: 'number', labelKey: 'assetMaxDifference', bindKey: 'assetMaxDifference'
     },
 
-    // Vision Quality
-    {
-        id: 'adv.visionQual', type: 'select', fallbackLabel: 'Vision Quality', bindKey: 'gptVisionQuality',
-        helpKey: 'gptVisionQuality',
-        options: {
-            selectOptions: [
-                { value: 'low', label: 'Low' },
-                { value: 'high', label: 'High' }
-            ]
-        }
-    },
-
     // Height Mode
     {
         id: 'adv.heightMode', type: 'select', labelKey: 'heightMode', bindKey: 'heightMode',

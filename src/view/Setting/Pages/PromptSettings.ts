@@ -13,6 +13,8 @@
 //   요소가 화면에 있는 동안 문서 어디서든 그 키가 오면 동작 toggleAllOpened 가 불린다(서버가 key 가 'o' 인지 한 번 더 가린다). 화면에 새 요소를 더하지 않으려고 맨 앞 요소의 여는 태그에 단다.
 // - 토큰 수: 원본 tokenizeAccurate 와 같다. ViewServices.tokenizeAccurate 가 {{slot}} 을 지우고 CBS 를 푼 뒤 센다('고정 토큰'은 consistantChar 를 켠다).
 // - AuxModelSelectors(src/view/Setting/Pages/Model)는 auxModelUnderModelSettings 가 꺼져 있을 때만 그린다.
+import { BOTPRESET_ACTION } from '../../../app/actions/Setting/preset/BotpresetActions'
+import { CHAT_BINDING_ACTION } from '../../../app/actions/SideBars/ChatBindingActions'
 import { PROMPT_SETTINGS, PROMPT_SETTINGS_ACTION as A, promptSettingsLocalState } from '../../../app/actions/Setting/Pages/Prompt/PromptSettingsActions'
 import { FALLBACK_KINDS, fallbackModelsOf, getReorderedTemplate, promptFieldAction, promptTemplateOf } from '../../../app/actions/Setting/Pages/Prompt/promptSettingsModel'
 import type { FallbackKind, PromptFieldKey } from '../../../app/actions/Setting/Pages/Prompt/promptSettingsModel'
@@ -71,8 +73,14 @@ export const PromptSettings: Component<PromptSettingsProps> = async (props, ctx)
         const dragOverIndex = s.dragOverIndex.get()
         const opened = s.openedItemIndices.get()
 
+        const presets = db.botPresets ?? []
+        const presetId = db.botPresetsId ?? 0
+        const presetBar = mode === 'independent'
+            ? html`<div class="mb-3 rounded-xl border border-darkborderc bg-darkbg p-3 flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 flex-1 min-w-0"><span class="text-xs font-medium text-textcolor2 shrink-0">현재 프리셋</span><select class="flex-1 min-w-0 rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: CHAT_BINDING_ACTION.selectPreset, event: 'change', value: 'self' })}>${each(presets, (p, i) => html`<option value="${i}"${i === presetId ? html` selected` : EMPTY}>${p.name || `Preset ${i + 1}`}</option>`)}</select></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" class="inline-flex items-center gap-1 rounded-lg bg-selected px-2.5 py-1.5 text-xs font-medium text-textcolor hover:brightness-110"${act({ name: BOTPRESET_ACTION.importPreset })}>${icon('HardDriveUploadIcon', { size: 14 })}<span>프리셋 파일 가져오기</span></button><button type="button" class="inline-flex items-center gap-1 rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1.5 text-xs text-textcolor hover:border-selected"${act({ name: CHAT_BINDING_ACTION.openPresetList })}>${icon('FolderOpenIcon', { size: 14 })}<span>프리셋 관리</span></button></div></div>`
+            : EMPTY
+
         const header = mode === 'independent'
-            ? html`<h2 class="mb-2 text-2xl font-bold mt-2 items-center flex"><button class="mr-2 text-textcolor2 hover:text-textcolor"${onGoBack ? act({ ...onGoBack, event: 'click' }) : ''}>${icon('ArrowLeft')}</button> ${language.promptTemplate}</h2> <div class="flex w-full rounded-md border border-selected"><button${act({ name: A.setSubMenu, args: { instance, value: 0 } })}${classAttr('p-2 flex-1', { 'bg-selected': subMenu === 0 })}><span>${language.template}</span></button> <button${act({ name: A.setSubMenu, args: { instance, value: 1 } })}${classAttr('p-2 flex-1', { 'bg-selected': subMenu === 1 })}><span>${language.settings}</span></button></div>`
+            ? html`<h2 class="mb-2 text-2xl font-bold mt-2 items-center flex"><button class="mr-2 text-textcolor2 hover:text-textcolor"${onGoBack ? act({ ...onGoBack, event: 'click' }) : ''}>${icon('ArrowLeft')}</button> ${language.promptTemplate}</h2> ${presetBar} <div class="flex w-full rounded-md border border-selected"><button${act({ name: A.setSubMenu, args: { instance, value: 0 } })}${classAttr('p-2 flex-1', { 'bg-selected': subMenu === 0 })}><span>${language.template}</span></button> <button${act({ name: A.setSubMenu, args: { instance, value: 1 } })}${classAttr('p-2 flex-1', { 'bg-selected': subMenu === 1 })}><span>${language.settings}</span></button></div>`
             : EMPTY
 
         const warns = templateCheck(db)

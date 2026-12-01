@@ -23,6 +23,7 @@ export interface ApiKeyPoolEntry {
 
 export type UnifiedReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type UnifiedThinkingMode = 'off' | 'budget' | 'adaptive' | 'level'
+export type UnifiedSystemPromptMode = 'full' | 'first' | 'mergeTop' | 'toUser'
 
 export interface UnifiedModel {
     id: string
@@ -45,6 +46,8 @@ export interface UnifiedModel {
     thinkingMode?: UnifiedThinkingMode
     reasoningEffort?: UnifiedReasoningEffort
     thinkingBudget?: number
+    // System 프롬프트 처리 방식(비어 있으면 포맷 기본값: OpenAI=full, Anthropic/Gemini=first)
+    systemPromptMode?: UnifiedSystemPromptMode
     // 모델별 동작 플래그(LLMFlags). 미지정이면 포맷별 기본 플래그를 쓴다.
     flags?: LLMFlags[]
     // 고급 설정: 한 줄에 key=value / key=json::{...} / header::Name=value / key={{none}}
@@ -288,145 +291,99 @@ export interface UnifiedModelFlagDef {
     code: string
     label: string
     desc: string
-    group: 'role' | 'compat'
 }
 
 export const UNIFIED_MODEL_FLAG_DEFS: readonly UnifiedModelFlagDef[] = [
-    // 역할·대화 구조 보정 (Gemma / Qwen / Claude / Mistral 등 필수)
     {
         flag: LLMFlags.mustStartWithUserInput,
         code: 'mustStartWithUserInput',
         label: 'User 시작 강제',
         desc: '첫 메시지가 user가 아니면 빈 user 메시지를 앞에 추가 (Gemma/Qwen 등)',
-        group: 'role',
     },
     {
         flag: LLMFlags.requiresAlternateRole,
         code: 'requiresAlternateRole',
         label: '역할 교대 강제',
         desc: '연속된 같은 role 메시지를 하나로 병합 (Gemma/Mistral/Claude 등)',
-        group: 'role',
-    },
-    {
-        flag: LLMFlags.hasFullSystemPrompt,
-        code: 'hasFullSystemPrompt',
-        label: '전체 System 프롬프트',
-        desc: '대화 중간의 system 메시지도 그대로 허용 (끄면 user/assistant로 치환)',
-        group: 'role',
-    },
-    {
-        flag: LLMFlags.hasFirstSystemPrompt,
-        code: 'hasFirstSystemPrompt',
-        label: '첫 System 프롬프트만',
-        desc: '맨 앞 system 메시지만 유지하고 중간 system은 치환 (Anthropic/Gemini/Gemma)',
-        group: 'role',
     },
     {
         flag: LLMFlags.DeveloperRole,
         code: 'DeveloperRole',
         label: 'Developer Role',
         desc: 'system role을 developer로 변환 (OpenAI o1/o3/gpt-5 계열)',
-        group: 'role',
     },
-    {
-        flag: LLMFlags.hasPrefill,
-        code: 'hasPrefill',
-        label: 'Assistant 프리필',
-        desc: '마지막 assistant 프리필 메시지 허용',
-        group: 'role',
-    },
-    // API 호환·멀티모달·스트리밍
     {
         flag: LLMFlags.OAICompletionTokens,
         code: 'OAICompletionTokens',
         label: 'max_completion_tokens',
         desc: 'max_tokens 대신 max_completion_tokens 전송 (OpenAI 최신 모델)',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.hasCache,
-        code: 'hasCache',
-        label: '프롬프트 캐시',
-        desc: '캐시 포인트(cache_control) 적용',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.deepSeekPrefix,
-        code: 'deepSeekPrefix',
-        label: 'DeepSeek Prefix',
-        desc: 'DeepSeek assistant prefix: true 포맷 사용',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.deepSeekThinkingInput,
-        code: 'deepSeekThinkingInput',
-        label: 'DeepSeek 추론 입력',
-        desc: '이전 reasoning_content를 요청에 포함',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.deepSeekThinkingOutput,
-        code: 'deepSeekThinkingOutput',
-        label: 'DeepSeek 추론 출력',
-        desc: '응답의 reasoning_content를 <Thoughts>로 수신',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.noStructuredOutput,
-        code: 'noStructuredOutput',
-        label: 'Structured Output 끔',
-        desc: 'json_schema response_format 전송 안 함',
-        group: 'compat',
     },
     {
         flag: LLMFlags.geminiBlockOff,
         code: 'geminiBlockOff',
         label: 'Gemini OFF 필터',
-        desc: '안전 필터를 BLOCK_NONE 대신 OFF로 전송',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.hasStreaming,
-        code: 'hasStreaming',
-        label: '스트리밍 지원',
-        desc: '실시간 스트리밍 응답 허용',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.hasImageInput,
-        code: 'hasImageInput',
-        label: '이미지 입력',
-        desc: '멀티모달 이미지 첨부 허용',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.hasAudioInput,
-        code: 'hasAudioInput',
-        label: '오디오 입력',
-        desc: '멀티모달 오디오 첨부 허용',
-        group: 'compat',
-    },
-    {
-        flag: LLMFlags.hasVideoInput,
-        code: 'hasVideoInput',
-        label: '비디오 입력',
-        desc: '멀티모달 비디오 첨부 허용',
-        group: 'compat',
+        desc: 'Gemini 안전 필터를 OFF로 전송 (Gemini Native · OpenRouter 등 OpenAI 호환 모두 적용)',
     },
 ]
 
-export function defaultFlagsForTextFormat(format: UnifiedModelFormat): LLMFlags[] {
-    if (format === 'anthropic' || format === 'gemini') {
-        return [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming]
-    }
-    return [LLMFlags.hasFullSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming]
+export function flagsForTextFormat(_format: UnifiedModelFormat): UnifiedModelFlagDef[] {
+    return [...UNIFIED_MODEL_FLAG_DEFS]
 }
 
-export function resolveUnifiedModelFlags(model: Pick<UnifiedModel, 'format' | 'flags'>): LLMFlags[] {
-    if (Array.isArray(model.flags)) {
-        return [...model.flags]
+export function defaultSystemPromptModeForFormat(format: UnifiedModelFormat): UnifiedSystemPromptMode {
+    if (format === 'anthropic' || format === 'gemini') {
+        return 'first'
     }
-    return defaultFlagsForTextFormat(model.format)
+    return 'full'
+}
+
+export function resolveUnifiedSystemPromptMode(
+    model: Pick<UnifiedModel, 'format' | 'flags' | 'systemPromptMode'>,
+): UnifiedSystemPromptMode {
+    if (model.systemPromptMode) {
+        return model.systemPromptMode
+    }
+    if (Array.isArray(model.flags)) {
+        if (model.flags.includes(LLMFlags.hasFullSystemPrompt)) {
+            return 'full'
+        }
+        if (model.flags.includes(LLMFlags.hasFirstSystemPrompt)) {
+            return 'first'
+        }
+        return 'toUser'
+    }
+    return defaultSystemPromptModeForFormat(model.format)
+}
+
+export function defaultFlagsForTextFormat(format: UnifiedModelFormat): LLMFlags[] {
+    if (format === 'anthropic' || format === 'gemini') {
+        return [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasStreaming]
+    }
+    return [LLMFlags.hasFullSystemPrompt, LLMFlags.hasStreaming]
+}
+
+const DISABLED_MEDIA_FLAGS: readonly LLMFlags[] = [
+    LLMFlags.hasImageInput,
+    LLMFlags.hasAudioInput,
+    LLMFlags.hasVideoInput,
+]
+
+export function resolveUnifiedModelFlags(
+    model: Pick<UnifiedModel, 'format' | 'flags' | 'systemPromptMode'>,
+): LLMFlags[] {
+    const base = Array.isArray(model.flags)
+        ? model.flags.filter((f) => !DISABLED_MEDIA_FLAGS.includes(f))
+        : defaultFlagsForTextFormat(model.format)
+    const mode = resolveUnifiedSystemPromptMode(model)
+    const cleaned: LLMFlags[] = base.filter(
+        (f) => f !== LLMFlags.hasFullSystemPrompt && f !== LLMFlags.hasFirstSystemPrompt,
+    )
+    if (mode === 'full') {
+        cleaned.push(LLMFlags.hasFullSystemPrompt)
+    } else if (mode === 'first') {
+        cleaned.push(LLMFlags.hasFirstSystemPrompt)
+    }
+    return cleaned
 }
 
 export function createEmptyUnifiedModel(id: string, kind: UnifiedModelKind, format?: UnifiedModelFormat): UnifiedModel {
@@ -441,7 +398,13 @@ export function createEmptyUnifiedModel(id: string, kind: UnifiedModelKind, form
         useFullUrl: false,
         apiKey: '',
         model: '',
-        ...(kind === 'text' ? { useStreaming: true, flags: defaultFlagsForTextFormat(chosenFormat) } : {}),
+        ...(kind === 'text'
+            ? {
+                useStreaming: true,
+                systemPromptMode: defaultSystemPromptModeForFormat(chosenFormat),
+                flags: defaultFlagsForTextFormat(chosenFormat),
+            }
+            : {}),
     }
 }
 

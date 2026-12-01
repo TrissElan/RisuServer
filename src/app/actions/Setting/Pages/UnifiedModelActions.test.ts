@@ -139,21 +139,24 @@ describe('UnifiedModelActions', () => {
         expect(t.db.unifiedModels![0].reasoningEffort).toBe('medium')
     })
 
-    it('모델별 플래그(toggleFlag)를 켜고 끌 수 있으며 커스텀 플래그는 포맷 변경 시에도 유지된다', async () => {
+    it('모델별 플래그(toggleFlag)와 systemPromptMode 를 설정할 수 있으며 커스텀 설정은 포맷 변경 시에도 유지된다', async () => {
         const { t, run } = setup()
         await run(A.addModel)
-        expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.hasFullSystemPrompt)
+        expect(t.db.unifiedModels![0].systemPromptMode).toBe('full')
+        expect(t.db.unifiedModels![0].flags).not.toContain(LLMFlags.hasImageInput)
 
         await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.mustStartWithUserInput })
         await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.requiresAlternateRole })
         expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.mustStartWithUserInput)
         expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.requiresAlternateRole)
 
-        await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.hasFullSystemPrompt })
+        await run(A.setField, { id: 'um-1', field: 'systemPromptMode' }, 'mergeTop')
+        expect(t.db.unifiedModels![0].systemPromptMode).toBe('mergeTop')
         expect(t.db.unifiedModels![0].flags).not.toContain(LLMFlags.hasFullSystemPrompt)
 
-        // 커스텀 플래그가 있으므로 포맷을 바꿔도 유지된다
+        // 커스텀 설정이 있으므로 포맷을 바꿔도 유지된다
         await run(A.setField, { id: 'um-1', field: 'format' }, 'anthropic')
+        expect(t.db.unifiedModels![0].systemPromptMode).toBe('mergeTop')
         expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.mustStartWithUserInput)
     })
 })

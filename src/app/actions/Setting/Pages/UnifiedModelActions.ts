@@ -6,9 +6,11 @@ import {
     UNIFIED_MODEL_FLAG_DEFS,
     createEmptyUnifiedModel,
     defaultFlagsForTextFormat,
+    defaultSystemPromptModeForFormat,
     getUnifiedFormatSpec,
     isValidFormatForKind,
     resolveUnifiedModelFlags,
+    resolveUnifiedSystemPromptMode,
 } from '../../../../domain/unifiedModel'
 import type {
     ApiKeyPoolEntry,
@@ -16,6 +18,7 @@ import type {
     UnifiedModelKind,
     UnifiedModelSlots,
     UnifiedReasoningEffort,
+    UnifiedSystemPromptMode,
     UnifiedThinkingMode,
 } from '../../../../domain/unifiedModel'
 import type { IdGenerator } from '../../../../ports/id'
@@ -54,11 +57,12 @@ const VALID_SLOTS: readonly (keyof UnifiedModelSlots)[] = ['textMain', 'textSub'
 const VALID_FIELDS = [
     'name', 'format', 'baseUrl', 'useFullUrl', 'apiKeyRef', 'apiKey', 'model',
     'maxContext', 'maxResponse', 'temperature', 'useStreaming',
-    'thinkingMode', 'reasoningEffort', 'thinkingBudget',
+    'thinkingMode', 'reasoningEffort', 'thinkingBudget', 'systemPromptMode',
     'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
 ] as const
 const VALID_THINKING_MODES: readonly UnifiedThinkingMode[] = ['off', 'budget', 'adaptive', 'level']
 const VALID_REASONING_EFFORTS: readonly UnifiedReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+const VALID_SYSTEM_PROMPT_MODES: readonly UnifiedSystemPromptMode[] = ['full', 'first', 'mergeTop', 'toUser']
 type EditableField = (typeof VALID_FIELDS)[number]
 
 export interface UnifiedModelTestResult {
@@ -320,8 +324,13 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                         model.thinkingBudget = undefined
                     }
                     if (model.kind === 'text') {
+                        const prevDefaultMode = defaultSystemPromptModeForFormat(prevFormat)
+                        const curMode = resolveUnifiedSystemPromptMode({ format: prevFormat, flags: model.flags, systemPromptMode: model.systemPromptMode })
+                        if (curMode === prevDefaultMode) {
+                            model.systemPromptMode = defaultSystemPromptModeForFormat(nextFormat)
+                        }
                         const prevDefault = defaultFlagsForTextFormat(prevFormat).slice().sort((a, b) => a - b)
-                        const curFlags = resolveUnifiedModelFlags({ format: prevFormat, flags: model.flags }).slice().sort((a, b) => a - b)
+                        const curFlags = resolveUnifiedModelFlags({ format: prevFormat, flags: model.flags, systemPromptMode: model.systemPromptMode }).slice().sort((a, b) => a - b)
                         const isDefault = prevDefault.length === curFlags.length && prevDefault.every((v, i) => v === curFlags[i])
                         if (isDefault) {
                             model.flags = defaultFlagsForTextFormat(nextFormat)
@@ -385,6 +394,16 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'thinkingBudget': {
                     const n = parseOptionalNumber(input)
                     model.thinkingBudget = n !== undefined && n >= 0 ? Math.floor(n) : undefined
+                    break
+                }
+                case 'systemPromptMode': {
+                    const rawMode = parseText(input).trim()
+                    if ((VALID_SYSTEM_PROMPT_MODES as readonly string[]).includes(rawMode)) {
+                        model.systemPromptMode = rawMode as UnifiedSystemPromptMode
+                        model.flags = resolveUnifiedModelFlags(model)
+                    } else {
+                        throw new ActionInputError('System 프롬프트 처리 방식이 올바르지 않다')
+                    }
                     break
                 }
                 case 'imageSize':

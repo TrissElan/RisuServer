@@ -6,14 +6,41 @@ import type { RequestSettings } from '../deps'
 // reformater 가 읽는 설정. 원본: getDatabase() 의 같은 이름 필드
 export type ReformaterSettings = Pick<RequestSettings, 'systemContentReplacement' | 'systemRoleReplacement'>
 
+export interface ReformaterOptions {
+    // 참이면 대화 중간에 섞인 system 메시지까지 모두 꺼내 맨 앞 system 메시지 하나로 합친다.
+    mergeSystemPromptsToTop?: boolean
+}
+
 // 원본: reference/src/ts/process/request/request.ts:348-432
-export function reformater(db: ReformaterSettings, formated:OpenAIChat[],modelInfo:LLMModel|LLMFlags[]){
+export function reformater(
+    db: ReformaterSettings,
+    formated:OpenAIChat[],
+    modelInfo:LLMModel|LLMFlags[],
+    options: ReformaterOptions = {},
+){
 
     const flags = Array.isArray(modelInfo) ? modelInfo : modelInfo.flags
 
     let systemPrompt:OpenAIChat|null = null
 
-    if(!flags.includes(LLMFlags.hasFullSystemPrompt)){
+    if (options.mergeSystemPromptsToTop) {
+        const rest: OpenAIChat[] = []
+        for (const msg of formated) {
+            if (msg.role === 'system') {
+                if (systemPrompt) {
+                    systemPrompt.content += '\n\n' + msg.content
+                }
+                else {
+                    systemPrompt = { ...msg }
+                }
+            }
+            else {
+                rest.push(msg)
+            }
+        }
+        formated = rest
+    }
+    else if(!flags.includes(LLMFlags.hasFullSystemPrompt)){
         if(flags.includes(LLMFlags.hasFirstSystemPrompt)){
             while(formated[0].role === 'system'){
                 if(systemPrompt){

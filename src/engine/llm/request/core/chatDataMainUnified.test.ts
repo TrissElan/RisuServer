@@ -176,7 +176,7 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
             return JSON.parse(String(res.result)) as { url: string, body: any, headers: Record<string, string> }
         }
 
-        // 1) OpenAI Chat + OpenRouter fallback 고급 설정
+        // 1) OpenAI Chat + OpenRouter fallback 고급 설정 + Gemini OFF 필터
         const oaiRes = await runWithRealProviders({
             id: 'm-oai',
             name: 'OpenRouter',
@@ -184,8 +184,9 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
             format: 'openai-chat',
             baseUrl: 'https://openrouter.ai/api/v1',
             apiKey: 'sk-or-1',
-            model: 'anthropic/claude-sonnet-4',
+            model: 'google/gemini-2.5-pro',
             reasoningEffort: 'high',
+            flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasStreaming, LLMFlags.geminiBlockOff],
             additionalParams: [
                 'route=fallback',
                 'models=json::["anthropic/claude-sonnet-4","openai/gpt-4o"]',
@@ -194,6 +195,8 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
             ].join('\n'),
         })
         expect(oaiRes.body.reasoning_effort).toBe('high')
+        expect(oaiRes.body.safety_settings).toHaveLength(5)
+        expect(oaiRes.body.safety_settings.every((s: { threshold: string }) => s.threshold === 'OFF')).toBe(true)
         expect(oaiRes.body.route).toBe('fallback')
         expect(oaiRes.body.models).toEqual(['anthropic/claude-sonnet-4', 'openai/gpt-4o'])
         expect(oaiRes.body.provider).toEqual({ order: ['Anthropic', 'Google'], allow_fallbacks: true })
@@ -308,5 +311,41 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
         expect(calls[0].arg.formated[0].content).toBe('SYS-1')
         expect(calls[0].arg.formated[2].content).toBe('A1\nA2')
         expect(calls[0].arg.formated[3].content).toBe('system: MID-SYS')
+        // 이미지·오디오·비디오 입력 플래그는 기본 꺼짐
+        expect(calls[0].arg.modelInfo?.flags).not.toContain(LLMFlags.hasImageInput)
+        expect(calls[0].arg.modelInfo?.flags).not.toContain(LLMFlags.hasAudioInput)
+        expect(calls[0].arg.modelInfo?.flags).not.toContain(LLMFlags.hasVideoInput)
+    })
+
+    it('systemPromptMode=mergeTop 이면 대화 중간에 섞인 모든 system 을 맨 앞 system 하나로 합친다', async () => {
+        const models: UnifiedModel[] = [
+            {
+                id: 'merge-1',
+                name: 'MergeTop Model',
+                kind: 'text',
+                format: 'openai-chat',
+                baseUrl: 'https://openrouter.ai/api/v1',
+                apiKey: 'k1',
+                model: 'qwen/qwen3-235b',
+                systemPromptMode: 'mergeTop',
+                flags: [LLMFlags.mustStartWithUserInput, LLMFlags.requiresAlternateRole],
+            },
+        ]
+        const { run, calls } = makeDeps(models, { textMain: 'merge-1' })
+        await run({
+            formated: [
+                { role: 'system', content: 'TOP-SYS' },
+                { role: 'assistant', content: 'A1' },
+                { role: 'system', content: 'MID-SYS-1' },
+                { role: 'user', content: 'U1' },
+                { role: 'system', content: 'END-SYS' },
+            ],
+            bias: {},
+        }, 'model')
+
+        expect(calls[0].arg.formated.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+        expect(calls[0].arg.formated[0].content).toBe('TOP-SYS\n\nMID-SYS-1\n\nEND-SYS')
+        expect(calls[0].arg.formated[2].content).toBe('A1')
+        expect(calls[0].arg.formated[3].content).toBe('U1')
     })
 })

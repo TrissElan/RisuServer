@@ -76,6 +76,8 @@ describe('PromptSettings: 템플릿 쪽', () => {
             ['Settings', false, JSON.stringify({ instance: 'default', value: 1 })],
         ])
         expect(host.querySelector('h2 button')?.getAttribute('data-act')).toBe('test/Parent.svelte#back')
+        expect(host.textContent).toContain('프리셋 파일 가져오기')
+        expect(host.textContent).toContain('프리셋 관리')
     })
     it('안쪽 모드는 쪽 머리가 없다', async () => {
         const { host } = await render({ mode: 'inline' })

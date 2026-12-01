@@ -7,14 +7,15 @@ import {
 } from '../../../app/actions/Setting/Pages/UnifiedModelActions'
 import type { UnifiedModelTab } from '../../../app/actions/Setting/Pages/UnifiedModelActions'
 import {
-    UNIFIED_MODEL_FLAG_DEFS,
-    defaultFlagsForTextFormat,
+    defaultSystemPromptModeForFormat,
+    flagsForTextFormat,
     formatsForKind,
     getUnifiedFormatSpec,
     maskApiKey,
     parseUnifiedAdditionalParams,
     resolveUnifiedModelFlags,
     resolveUnifiedModelUrl,
+    resolveUnifiedSystemPromptMode,
 } from '../../../domain/unifiedModel'
 import type { ApiKeyPoolEntry, UnifiedModel, UnifiedModelSlots } from '../../../domain/unifiedModel'
 import { act, classAttr, dep, each, EMPTY, html, icon, regionId } from '../../core'
@@ -133,13 +134,22 @@ function renderReasoningSection(model: UnifiedModel): Html {
     return EMPTY
 }
 
+const SYSTEM_PROMPT_MODE_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: 'full', label: '그대로 유지 (중간 System 허용 · OpenAI 기본)' },
+    { value: 'first', label: '첫 System만 유지 · 중간 System은 User로 치환 (Claude/Gemini 기본)' },
+    { value: 'mergeTop', label: '모든 System을 상단 하나로 병합 (중간 System 포함)' },
+    { value: 'toUser', label: '모든 System을 User로 치환 (System 미지원 모델)' },
+]
+
 function hasCustomFlags(model: UnifiedModel): boolean {
-    if (model.kind !== 'text' || !Array.isArray(model.flags)) {
+    if (model.kind !== 'text') {
         return false
     }
-    const def = defaultFlagsForTextFormat(model.format).slice().sort((a, b) => a - b)
-    const cur = model.flags.slice().sort((a, b) => a - b)
-    return def.length !== cur.length || def.some((v, i) => v !== cur[i])
+    if (resolveUnifiedSystemPromptMode(model) !== defaultSystemPromptModeForFormat(model.format)) {
+        return true
+    }
+    const active = new Set(resolveUnifiedModelFlags(model))
+    return flagsForTextFormat(model.format).some((d) => active.has(d.flag))
 }
 
 function renderFlagsSection(model: UnifiedModel): Html {
@@ -147,9 +157,10 @@ function renderFlagsSection(model: UnifiedModel): Html {
         return EMPTY
     }
     const active = new Set(resolveUnifiedModelFlags(model))
-    const roleFlags = UNIFIED_MODEL_FLAG_DEFS.filter((d) => d.group === 'role')
-    const compatFlags = UNIFIED_MODEL_FLAG_DEFS.filter((d) => d.group === 'compat')
-    const chip = (d: (typeof UNIFIED_MODEL_FLAG_DEFS)[number]) => {
+    const mode = resolveUnifiedSystemPromptMode(model)
+    const availableFlags = flagsForTextFormat(model.format)
+    const enabledCount = availableFlags.filter((d) => active.has(d.flag)).length
+    const chip = (d: (typeof availableFlags)[number]) => {
         const on = active.has(d.flag)
         return html`<button type="button" title="${d.code}: ${d.desc}"${classAttr('rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col gap-0.5', {
             'border-selected bg-selected/25 text-textcolor': on,
@@ -157,7 +168,7 @@ function renderFlagsSection(model: UnifiedModel): Html {
         })}${act({ name: A.toggleFlag, args: { id: model.id, flag: d.flag } })}><span class="text-xs font-semibold leading-tight">${on ? '✓ ' : ''}${d.label}</span><span class="text-[10px] opacity-75 leading-tight">${d.desc}</span></button>`
     }
     const open = hasCustomFlags(model)
-    return html`<details class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3"${open ? html` open` : EMPTY}><summary class="cursor-pointer select-none text-xs font-semibold text-textcolor flex items-center justify-between gap-2"><span>모델 플래그 (Flags · Gemma/Qwen 역할 보정 등)</span><span class="rounded bg-bgcolor px-2 py-0.5 text-[11px] font-normal text-textcolor2">${active.size}개 켜짐</span></summary><div class="mt-3 flex flex-col gap-3"><div><div class="text-[11px] font-medium text-textcolor2 mb-1.5">역할 · 시스템 프롬프트 보정</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${each(roleFlags, chip)}</div></div><div><div class="text-[11px] font-medium text-textcolor2 mb-1.5">API 호환 · 멀티모달</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${each(compatFlags, chip)}</div></div></div></details>`
+    return html`<details class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3"${open ? html` open` : EMPTY}><summary class="cursor-pointer select-none text-xs font-semibold text-textcolor flex items-center justify-between gap-2"><span>메시지 보정 · 모델 플래그 (Gemma/Qwen 호환 등)</span><span class="rounded bg-bgcolor px-2 py-0.5 text-[11px] font-normal text-textcolor2">${enabledCount > 0 ? `플래그 ${enabledCount}개` : '기본값'}</span></summary><div class="mt-3 flex flex-col gap-3"><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">System 프롬프트 처리</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'systemPromptMode' }, value: 'self' })}>${each(SYSTEM_PROMPT_MODE_OPTIONS, (opt) => html`<option value="${opt.value}"${mode === opt.value ? html` selected` : EMPTY}>${opt.label}</option>`)}</select></label><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${each(availableFlags, chip)}</div></div></details>`
 }
 
 function renderAdvancedParamsSection(model: UnifiedModel): Html {

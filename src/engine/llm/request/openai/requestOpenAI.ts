@@ -218,6 +218,16 @@ export function createRequestOpenAI(
             body.reasoning_effort = arg.unifiedReasoning.reasoningEffort
         }
 
+        if (arg.modelInfo.flags.includes(LLMFlags.geminiBlockOff)) {
+            body.safety_settings = [
+                { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'OFF' },
+                { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'OFF' },
+                { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'OFF' },
+                { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'OFF' },
+                { category: 'HARM_CATEGORY_CIVIC_INTEGRITY', threshold: 'OFF' },
+            ]
+        }
+
         if (arg.modelInfo.flags.includes(LLMFlags.deepSeekThinkingToggle)) {
             if (db.deepseekThinkingType === 'enabled') {
                 body.thinking = {
