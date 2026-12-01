@@ -208,22 +208,22 @@ describe('Chat', () => {
     it('생성 정보가 없어도 genInfo 바깥 div 를 그린다', async () => {
         const t = setup()
         const out = (await Chat(baseProps, t.ctx)).html
-        expect(out).toContain('<div class="flex flex-col items-end"></div>')
+        expect(out).not.toContain('lucide-bot')
     })
 
-    it('단추 묶음은 실제 PopupButton(메뉴 단추)을 그린다', async () => {
-        const t = setup()
-        const out = (await Chat(baseProps, t.ctx)).html
-        expect(out).toContain('button-icon-menu')
-        expect(out).toContain('lucide-menu')
-    })
-
-    it('화면 너비가 640 미만이면 주요 단추를 PopupButton 하나로 묶는다', async () => {
-        const t = setup({}, { screenWidth: 500, screenHeight: 800, language: 'en-US', timeZone: 'UTC' })
-        const out = (await Chat(baseProps, t.ctx)).html
-        expect(out).toContain('button-icon-menu')
-        // 주요 단추(복사 등)는 창 내용으로 들어가 이 화면에는 그리지 않는다.
-        expect(out).not.toContain('button-icon-copy')
+    it('삼선 메뉴·메시지 비활성화·Cut Messages for AI 없이 분기 버튼과 전체 단추·모델명이 본문 아래 우하단에 배치된다', async () => {
+        const t = setup({ requestInfoInsideChat: true })
+        const out = (await Chat({ ...baseProps, messageGenerationInfo: { model: 'gpt4', inputTokens: 100 } }, t.ctx)).html
+        expect(out).not.toContain('button-icon-menu')
+        expect(out).not.toContain('toggleMessageDisabled')
+        expect(out).not.toContain('toggleDisableAbove')
+        expect(out).toContain('button-icon-branch')
+        expect(out).toContain('button-icon-edit')
+        expect(out).toContain('lucide-bot')
+        // 본문(Hello world) 뒤에 모델명과 편집·분기 단추가 온다(우하단 배치)
+        expect(out.indexOf('Hello world')).toBeLessThan(out.indexOf('lucide-bot'))
+        expect(out.indexOf('Hello world')).toBeLessThan(out.indexOf('button-icon-edit'))
+        expect(out.indexOf('Hello world')).toBeLessThan(out.indexOf('button-icon-branch'))
     })
 
     it('rerolls 는 removeMessage 가 아니라 onReroll/unReroll 참조를 부른다', async () => {

@@ -1,15 +1,11 @@
 // 원본: reference/src/lib/ChatScreens/Chat.svelte:587-1006 (iconButtons, majorIconButtonsBody, translationButton, rerolls, minorIconButtonsBody 스니펫)
+// 사용자 지시로 각 챗의 삼선 메뉴(PopupButton), 메시지 비활성화, Cut Messages for AI 를 제거하고
+// 편집 버튼부터 분기·삭제·리롤 전체를 우하단 한 줄에 직접 배치한다.
 import { act, acts, classAttr, html, icon, EMPTY } from '../../core'
 import type { Html, ViewContext } from '../../core'
 import { CHAT_ACTION } from '../../../app/actions/ChatScreens/ChatActions'
 import { extractThoughtsFromMessage } from '../../../domain/thoughts'
-import { PopupButton } from '../../UI/PopupButton'
 import type { ChatProps, ChatState } from './types'
-
-// PopupButton 의 창 내용 이름. 원본은 minorIconButtonsBody(true) / majorIconButtonsBody(true)+minorIconButtonsBody(true) 를 넘긴다.
-// 창 내용을 그리는 함수는 src/view/UI/PopupList.ts 의 POPUP_CONTENTS 에 등록해야 한다(이 파일 범위 밖).
-const MINOR_POPUP = 'lib/ChatScreens/Chat.svelte#minorIconButtons'
-const MAJOR_MINOR_POPUP = 'lib/ChatScreens/Chat.svelte#majorMinorIconButtons'
 
 // 원본: 587-625 (iconButtons 스니펫)
 // 메시지 글. 채팅 본문에서는 props.message 가 온다(Chats.ts 가 message.data 를 넘긴다). 창(팝업)에서는 props 에 글이 없으므로
@@ -29,35 +25,26 @@ export async function renderIconButtons(props: ChatProps, ctx: ViewContext, stat
     const isComment = props.isComment ?? false
 
     if (isComment) {
-        return html`<div class="grow flex items-center justify-end text-textcolor2"><button class="flex items-center hover:text-blue-500 transition-colors button-icon-remove"${act({ name: CHAT_ACTION.removeMessage, args: { idx, rec: true }, fields: ['shiftKey'] })}>${icon('TrashIcon', { size: 20 })}</button></div>`
+        return html`<div class="flex items-center justify-end text-textcolor2"><button class="flex items-center hover:text-blue-500 transition-colors button-icon-remove"${act({ name: CHAT_ACTION.removeMessage, args: { idx, rec: true }, fields: ['shiftKey'] })}>${icon('TrashIcon', { size: 20 })}</button></div>`
     }
 
     const applyTextColors = opts.applyTextColors !== false
     const buttons: Html[] = []
-    buttons.push(html`<span class="text-xs">${state.statusMessage}</span>`)
+    if (state.statusMessage) {
+        buttons.push(html`<span class="text-xs">${state.statusMessage}</span>`)
+    }
 
     const inner: Html[] = []
     inner.push(renderTranslationButton(props, ctx, state))
-
-    // 원본: 603 (window.innerWidth >= 640). 브라우저가 알려 준 화면 너비로 같은 값을 쓴다.
-    const isWide = ctx.clientInfo.screenWidth >= 640
-    if (isWide) {
-        inner.push(renderMajorIconButtons(props, ctx, state, false))
-        if (db.characters[ctx.stores.selectedCharID.get()]) {
-            inner.push(await PopupButton({ content: { name: MINOR_POPUP, args: { idx } }, instance: (idx + 1) * 2 + 1 }, ctx))
-        }
-    } else {
-        if (db.characters[ctx.stores.selectedCharID.get()]) {
-            inner.push(await PopupButton({ content: { name: MAJOR_MINOR_POPUP, args: { idx } }, instance: (idx + 1) * 2 + 2 }, ctx))
-        } else {
-            inner.push(renderMajorIconButtons(props, ctx, state, false))
-        }
+    inner.push(renderMajorIconButtons(props, ctx, state, false))
+    if (db.characters[ctx.stores.selectedCharID.get()]) {
+        inner.push(renderMinorIconButtons(props, ctx, state, false))
     }
     inner.push(renderRerolls(props, ctx, state))
 
-    buttons.push(html`<div class="flex items-center ml-2 gap-2">${inner}</div>`)
+    buttons.push(html`<div class="flex flex-wrap items-center justify-end gap-2">${inner}</div>`)
 
-    return html`<div${classAttr('grow flex items-center justify-end', { 'text-textcolor2': applyTextColors })}>${buttons}</div>`
+    return html`<div${classAttr('flex flex-wrap items-center justify-end gap-2', { 'text-textcolor2': applyTextColors })}>${buttons}</div>`
 }
 
 // 원본: 628-883 (majorIconButtonsBody 스니펫). PopupButton 의 창 내용으로도 쓰므로 내보낸다.
@@ -159,15 +146,7 @@ export function renderMinorIconButtons(props: ChatProps, ctx: ViewContext, state
 
     // 원본: 948-983 (갈라내기 단추)
     const branchLabel = showNames ? html`<span class="ml-1">${ctx.language.branch}</span>` : EMPTY
-    parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors"${act({ name: CHAT_ACTION.branchChat, args: { idx } })}>${icon('SplitIcon', { size: 20 })}${branchLabel}</button>`)
-
-    // 원본: 985-994 (이 메시지 끄기/켜기)
-    const disableLabel = showNames ? html`<span class="ml-1">${ctx.language.disableMessage}</span>` : EMPTY
-    parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors"${act({ name: CHAT_ACTION.toggleMessageDisabled, args: { idx } })}>${icon('PowerOff', { size: 20 })}${disableLabel}</button>`)
-
-    // 원본: 996-1005 (이 메시지 위쪽 전부 끄기/켜기)
-    const disableAboveLabel = showNames ? html`<span class="ml-1">${ctx.language.disableAbove}</span>` : EMPTY
-    parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors"${act({ name: CHAT_ACTION.toggleDisableAbove, args: { idx } })}>${icon('Scissors', { size: 20 })}${disableAboveLabel}</button>`)
+    parts.push(html`<button title="${ctx.language.branch}" class="flex items-center hover:text-blue-500 transition-colors button-icon-branch"${act({ name: CHAT_ACTION.branchChat, args: { idx } })}>${icon('SplitIcon', { size: 20 })}${branchLabel}</button>`)
 
     return html`${parts}`
 }

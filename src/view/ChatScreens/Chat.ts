@@ -148,5 +148,9 @@ async function renderInner(props: ChatComponentProps, ctx: ViewContext, state: C
             ? html`<div class="chat-width text-xl unmargin text-textcolor flex items-center"><span>${props.name ?? ''}</span></div>`
             : EMPTY
 
-    return html`${senderIcon}<span class="flex flex-col ml-4 w-full max-w-full min-w-0 text-black"><div class="flexium items-center chat-width">${nameRow}${await renderIconButtons(props, ctx, state)}</div>${renderGenInfo(props, ctx, state)}${await renderTextBox(props, ctx, state, Body)}</span>`
+    const genInfoHtml = renderGenInfo(props, ctx, state)
+    const iconButtonsHtml = await renderIconButtons(props, ctx, state)
+    const footerRow = html`<div class="flex flex-wrap items-center justify-end gap-2 chat-width mt-2 text-textcolor2">${genInfoHtml}${iconButtonsHtml}</div>`
+
+    return html`${senderIcon}<span class="flex flex-col ml-4 w-full max-w-full min-w-0 text-black"><div class="flexium items-center chat-width">${nameRow}</div>${await renderTextBox(props, ctx, state, Body)}${footerRow}</span>`
 }
