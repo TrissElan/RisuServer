@@ -49,6 +49,8 @@ export interface ChatFolder{
 export interface Message{
     role: 'user'|'char'
     data: string
+    // DB 에 별도 보존되는 생각의 사슬(편집 모드·AI 요청 본문에서는 제외하고 뇌 아이콘 창에서만 조회)
+    thoughts?: string[]
     saying?: string
     chatId?:string
     time?: number

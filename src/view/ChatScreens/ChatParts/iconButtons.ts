@@ -2,6 +2,7 @@
 import { act, acts, classAttr, html, icon, EMPTY } from '../../core'
 import type { Html, ViewContext } from '../../core'
 import { CHAT_ACTION } from '../../../app/actions/ChatScreens/ChatActions'
+import { extractThoughtsFromMessage } from '../../../domain/thoughts'
 import { PopupButton } from '../../UI/PopupButton'
 import type { ChatProps, ChatState } from './types'
 
@@ -71,12 +72,19 @@ export function renderMajorIconButtons(props: ChatProps, ctx: ViewContext, state
         parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors button-icon-copy"${act({ name: CHAT_ACTION.copyMessage, args: { idx } })}>${icon('CopyIcon', { size: 20 })}${copyLabel}</button>`)
     }
 
-    // 원본: 862-882 (TTS, 지우기 단추)
+    // 원본: 862-882 (TTS, 지우기 단추) + 생각의 사슬 보기 뇌 아이콘
     if (idx > -1) {
+        const rawText = props.isOptimizedStreamingMessage ? (props.rawStreamingText ?? '') : messageTextOf(props, ctx, idx)
+        const extracted = extractThoughtsFromMessage(rawText)
         const char = db.characters[ctx.stores.selectedCharID.get()]
+        const savedThoughts = char?.chats?.[char.chatPage]?.message?.[idx]?.thoughts ?? []
         if (char && char.type !== 'group' && char.ttsMode !== 'none' && char.ttsMode) {
             const ttsLabel = showNames ? html`<span class="ml-1">TTS</span>` : EMPTY
-            parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors button-icon-tts"${act({ name: CHAT_ACTION.sayTTS, args: { text: props.isOptimizedStreamingMessage ? (props.rawStreamingText ?? '') : messageTextOf(props, ctx, idx) } })}>${icon('Volume2Icon', { size: 20 })}${ttsLabel}</button>`)
+            parts.push(html`<button class="flex items-center hover:text-blue-500 transition-colors button-icon-tts"${act({ name: CHAT_ACTION.sayTTS, args: { text: extracted.stripped } })}>${icon('Volume2Icon', { size: 20 })}${ttsLabel}</button>`)
+        }
+        if (savedThoughts.length > 0 || extracted.thoughts.length > 0) {
+            const thoughtsLabel = showNames ? html`<span class="ml-1">생각의 사슬</span>` : EMPTY
+            parts.push(html`<button type="button" title="생각의 사슬 보기" class="flex items-center hover:text-blue-500 transition-colors button-icon-thoughts"${act({ name: CHAT_ACTION.showThoughts, args: { idx } })}>${icon('BrainIcon', { size: 20 })}${thoughtsLabel}</button>`)
         }
         // 원본: 873-881 (ConnectionOpenStore 이 거짓일 때만 지우기 단추). ConnectionOpenStore 은 제외 기능이라 항상 거짓으로 본다.
         // 원본은 onclick={(e) => rm(e, false)} 와 use:longpress={(e) => rm(e, true)} 두 자리다. shiftKey 는 이벤트 필드로 보낸다.
@@ -107,7 +115,8 @@ function renderTranslationButton(props: ChatProps, ctx: ViewContext, state: Chat
     if (idx > -1 && !state.isOptimizedStreamingMessage) {
         const disabled = state.originalEditControlDisabled
         const cls = `flex items-center transition-colors button-icon-edit ${state.editMode ? 'text-blue-400 hover:text-blue-500' : disabled ? 'opacity-50 cursor-not-allowed' : 'hover:text-blue-500'}`
-        parts.push(html`<button class="${cls}"${disabled ? html` disabled` : ''}${act({ name: CHAT_ACTION.toggleOriginalEdit, args: { idx, message: messageTextOf(props, ctx, idx) } })}>${icon('PencilIcon', { size: 20 })}</button>`)
+        const editableText = extractThoughtsFromMessage(messageTextOf(props, ctx, idx)).stripped
+        parts.push(html`<button class="${cls}"${disabled ? html` disabled` : ''}${act({ name: CHAT_ACTION.toggleOriginalEdit, args: { idx, message: editableText } })}>${icon('PencilIcon', { size: 20 })}</button>`)
     }
 
     return html`${parts}`

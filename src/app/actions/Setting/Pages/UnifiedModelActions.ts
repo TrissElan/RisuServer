@@ -56,7 +56,7 @@ const VALID_TABS: readonly UnifiedModelTab[] = ['text', 'image', 'tts', 'embeddi
 const VALID_SLOTS: readonly (keyof UnifiedModelSlots)[] = ['textMain', 'textSub', 'image', 'tts', 'embedding']
 const VALID_FIELDS = [
     'name', 'format', 'baseUrl', 'useFullUrl', 'apiKeyRef', 'apiKey', 'model',
-    'maxContext', 'maxResponse', 'temperature', 'useStreaming',
+    'maxContext', 'maxResponse', 'temperature', 'useStreaming', 'decoupledStreaming',
     'thinkingMode', 'reasoningEffort', 'thinkingBudget', 'systemPromptMode',
     'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
 ] as const
@@ -369,6 +369,14 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'useStreaming':
                     model.useStreaming = parseBoolean(input)
                     break
+                case 'decoupledStreaming': {
+                    const next = parseBoolean(input)
+                    model.decoupledStreaming = next
+                    if (next) {
+                        model.useStreaming = true
+                    }
+                    break
+                }
                 case 'thinkingMode': {
                     const rawMode = parseText(input).trim()
                     if (rawMode === '') {

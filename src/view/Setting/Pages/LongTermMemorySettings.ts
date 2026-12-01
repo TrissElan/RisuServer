@@ -89,7 +89,6 @@ export const LongTermMemorySettings: Component = async (_props, ctx: ViewContext
         dep.local(LONG_TERM_MEMORY_SETTINGS),
     ], async (c) => {
         const db = c.getDatabase()
-        const enabled = db?.hypaV3 === true
         const presets = db?.hypaV3Presets?.length ? db.hypaV3Presets : [createHypaV3Preset('Default')]
         const presetId = Math.max(0, Math.min(db?.hypaV3PresetId ?? 0, presets.length - 1))
         const current = presets[presetId]
@@ -99,7 +98,7 @@ export const LongTermMemorySettings: Component = async (_props, ctx: ViewContext
         const subTab = st.subTab.get()
         const closedBlocks = st.closedBlocks.get()
 
-        const header = html`<div class="flex flex-wrap items-start justify-between gap-3 mb-4"><div><h2 class="text-2xl font-bold text-textcolor">장기기억 (HypaV3)</h2><p class="text-xs text-textcolor2 mt-1">요약 비율과 요약 프롬프트 템플릿을 설정합니다. 요약·임베딩 모델은 <strong>모델 관리</strong>의 보조 Text / 임베딩 슬롯을 사용합니다.</p></div><label class="inline-flex items-center gap-2 rounded-lg border border-darkborderc bg-darkbg px-3 py-2 text-sm text-textcolor cursor-pointer select-none"><input type="checkbox"${enabled ? html` checked` : EMPTY}${act({ name: A.toggleHypaV3, event: 'change', value: 'checked' })} /><span>HypaV3 사용</span></label></div>`
+        const header = html`<div class="mb-4"><h2 class="text-2xl font-bold text-textcolor">장기기억 (HypaV3)</h2><p class="text-xs text-textcolor2 mt-1">요약 비율과 요약 프롬프트 템플릿을 설정합니다. 채팅방별 활성화는 채팅 화면의 <strong>하이파메모리 토글</strong>을 사용하며, 요약·임베딩 모델은 <strong>모델 관리</strong>의 보조 Text / 임베딩 슬롯을 사용합니다.</p></div>`
 
         const presetBar = html`<div class="rounded-xl border border-darkborderc bg-darkbg p-3 mb-4 flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 flex-1 min-w-0"><span class="text-xs font-medium text-textcolor2 shrink-0">프리셋</span><select class="flex-1 min-w-0 rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setPresetId, event: 'change', value: 'self' })}>${each(presets, (p, i) => html`<option value="${i}"${i === presetId ? html` selected` : EMPTY}>${p.name}</option>`)}</select></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" class="inline-flex items-center gap-1 rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1.5 text-xs text-textcolor hover:border-selected"${act({ name: A.addPreset })}>${icon('Plus', { size: 13 })}<span>추가</span></button><button type="button" class="inline-flex items-center gap-1 rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1.5 text-xs text-textcolor2 hover:text-textcolor"${act({ name: A.renamePreset })}>${icon('Pencil', { size: 12 })}<span>이름 변경</span></button><button type="button" class="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-bgcolor px-2.5 py-1.5 text-xs text-red-400 hover:border-red-400"${act({ name: A.removePreset })}>${icon('Trash2', { size: 12 })}<span>삭제</span></button></div></div>`
 

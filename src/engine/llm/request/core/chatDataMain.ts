@@ -12,7 +12,7 @@ import { safeStructuredClone } from '../../../../shared/clone'
 import { LLMProvider } from '../../catalog/types'
 import type { LLMModel } from '../../catalog/types'
 import type { RequestDeps } from '../deps'
-import type { ModelModeExtended, RequestDataArgumentExtended, requestDataArgument, requestDataResponse } from '../types'
+import type { ModelModeExtended, RequestDataArgumentExtended, StreamResponseChunk, requestDataArgument, requestDataResponse } from '../types'
 import { requestCohere } from './cohere'
 import { requestEcho } from './echo'
 import { requestHorde } from './horde'
@@ -77,6 +77,43 @@ function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
     }
 }
 
+async function collectDecoupledStream(
+    stream: ReadableStream<StreamResponseChunk>,
+    abortSignal?: AbortSignal | null,
+): Promise<string> {
+    const reader = stream.getReader()
+    const onAbort = () => {
+        reader.cancel().catch(() => {})
+    }
+    abortSignal?.addEventListener('abort', onAbort, { once: true })
+    let lastText = ''
+    try {
+        while (true) {
+            if (abortSignal?.aborted) {
+                break
+            }
+            const { value, done } = await reader.read()
+            if (value) {
+                const firstKey = Object.keys(value)[0]
+                if (firstKey !== undefined && typeof value[firstKey] === 'string') {
+                    lastText = value[firstKey]
+                }
+            }
+            if (done) {
+                break
+            }
+        }
+    } finally {
+        abortSignal?.removeEventListener('abort', onAbort)
+        try {
+            reader.releaseLock()
+        } catch {
+            // 이미 해제된 경우 무시
+        }
+    }
+    return lastText
+}
+
 // 원본: reference/src/ts/process/request/request.ts:435-534
 export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
     return async function requestChatDataMain(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal|null=null):Promise<requestDataResponse> {
@@ -112,8 +149,15 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
         targ.temperature = arg.temperature ?? (unifiedModel?.temperature !== undefined ? unifiedModel.temperature : (db.temperature / 100))
         targ.bias = arg.bias
         targ.currentChar = arg.currentChar
-        const streamEnabled = unifiedModel?.useStreaming !== undefined ? unifiedModel.useStreaming : db.useStreaming
-        targ.useStreaming = arg.forceStreaming ? true : streamEnabled && arg.useStreaming
+        const decoupledStreaming = unifiedModel?.decoupledStreaming === true && !arg.previewBody
+        const streamEnabled = decoupledStreaming
+            ? true
+            : (unifiedModel?.useStreaming !== undefined ? unifiedModel.useStreaming : db.useStreaming)
+        targ.useStreaming = arg.forceStreaming
+            ? true
+            : decoupledStreaming
+                ? true
+                : streamEnabled && arg.useStreaming
         targ.continue = arg.continue ?? false
         targ.biasString = arg.biasString ?? []
         targ.multiGen = ((db.genTime > 1 && targ.aiModel.startsWith('gpt') && (!arg.continue)) && (!arg.noMultiGen))
@@ -153,55 +197,73 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
 
         targ.formated = reformater(db, targ.formated, targ.modelInfo, { mergeSystemPromptsToTop })
 
-        switch(format){
-            case LLMFormat.OpenAICompatible:
-            case LLMFormat.Mistral:
-            case LLMFormat.NanoGPT:
-                return deps.providers.requestOpenAI(targ)
-            case LLMFormat.NanoGPTResponses:
-                return deps.providers.requestOpenAIResponseAPI(targ)
-            case LLMFormat.NanoGPTMessages:
-                return deps.providers.requestClaude(targ)
-            case LLMFormat.NanoGPTLegacy:
-                return deps.providers.requestOpenAILegacyInstruct(targ)
-            case LLMFormat.OpenAILegacyInstruct:
-                return deps.providers.requestOpenAILegacyInstruct(targ)
-            case LLMFormat.NovelAI:
-                return requestNovelAI(deps, targ)
-            case LLMFormat.OobaLegacy:
-                return requestOobaLegacy(deps, targ)
-            case LLMFormat.Plugin:
-                return requestPlugin(deps, targ)
-            case LLMFormat.Ooba:
-                return requestOoba(deps, targ)
-            case LLMFormat.VertexAIGemini:
-            case LLMFormat.GoogleCloud:
-                return deps.providers.requestGoogleCloudVertex(targ)
-            case LLMFormat.Kobold:
-                return requestKobold(deps, targ)
-            case LLMFormat.NovelList:
-                return requestNovelList(deps, targ)
-            case LLMFormat.Ollama:
-                return requestOllama(deps, targ)
-            case LLMFormat.Cohere:
-                return requestCohere(deps, targ)
-            case LLMFormat.Anthropic:
-            case LLMFormat.AnthropicLegacy:
-            case LLMFormat.AWSBedrockClaude:
-                return deps.providers.requestClaude(targ)
-            case LLMFormat.Horde:
-                return requestHorde(deps, targ)
-            case LLMFormat.WebLLM:
-                return requestWebLLM(targ)
-            case LLMFormat.OpenAIResponseAPI:
-                return deps.providers.requestOpenAIResponseAPI(targ)
-            case LLMFormat.Echo:
-                return requestEcho(deps, targ)
+        const dispatch = async (): Promise<requestDataResponse> => {
+            switch(format){
+                case LLMFormat.OpenAICompatible:
+                case LLMFormat.Mistral:
+                case LLMFormat.NanoGPT:
+                    return deps.providers.requestOpenAI(targ)
+                case LLMFormat.NanoGPTResponses:
+                    return deps.providers.requestOpenAIResponseAPI(targ)
+                case LLMFormat.NanoGPTMessages:
+                    return deps.providers.requestClaude(targ)
+                case LLMFormat.NanoGPTLegacy:
+                    return deps.providers.requestOpenAILegacyInstruct(targ)
+                case LLMFormat.OpenAILegacyInstruct:
+                    return deps.providers.requestOpenAILegacyInstruct(targ)
+                case LLMFormat.NovelAI:
+                    return requestNovelAI(deps, targ)
+                case LLMFormat.OobaLegacy:
+                    return requestOobaLegacy(deps, targ)
+                case LLMFormat.Plugin:
+                    return requestPlugin(deps, targ)
+                case LLMFormat.Ooba:
+                    return requestOoba(deps, targ)
+                case LLMFormat.VertexAIGemini:
+                case LLMFormat.GoogleCloud:
+                    return deps.providers.requestGoogleCloudVertex(targ)
+                case LLMFormat.Kobold:
+                    return requestKobold(deps, targ)
+                case LLMFormat.NovelList:
+                    return requestNovelList(deps, targ)
+                case LLMFormat.Ollama:
+                    return requestOllama(deps, targ)
+                case LLMFormat.Cohere:
+                    return requestCohere(deps, targ)
+                case LLMFormat.Anthropic:
+                case LLMFormat.AnthropicLegacy:
+                case LLMFormat.AWSBedrockClaude:
+                    return deps.providers.requestClaude(targ)
+                case LLMFormat.Horde:
+                    return requestHorde(deps, targ)
+                case LLMFormat.WebLLM:
+                    return requestWebLLM(targ)
+                case LLMFormat.OpenAIResponseAPI:
+                    return deps.providers.requestOpenAIResponseAPI(targ)
+                case LLMFormat.Echo:
+                    return requestEcho(deps, targ)
+            }
+
+            return {
+                type: 'fail',
+                result: (deps.messages.unknownModel)
+            }
         }
 
-        return {
-            type: 'fail',
-            result: (deps.messages.unknownModel)
+        const res = await dispatch()
+        const modelTag = res.model ?? (unifiedModel ? `unified:::${unifiedModel.id}` : undefined)
+        if (decoupledStreaming && res.type === 'streaming') {
+            const collected = await collectDecoupledStream(res.result, abortSignal)
+            return {
+                type: 'success',
+                result: collected,
+                ...(res.special ? { special: res.special } : {}),
+                ...(modelTag ? { model: modelTag } : {}),
+            }
         }
+        if (unifiedModel && !res.model && res.type !== 'fail') {
+            return { ...res, model: modelTag }
+        }
+        return res
     }
 }

@@ -3,6 +3,8 @@ import { act, classAttr, html, icon, styleAttr, EMPTY } from '../../core'
 import type { Component, Html, ViewContext } from '../../core'
 import { CHAT_ACTION, chatDraftState } from '../../../app/actions/ChatScreens/ChatActions'
 import { chatState } from '../../../app/chat'
+import { extractThoughtsFromMessage } from '../../../domain/thoughts'
+import { findUnifiedModel } from '../../../domain/unifiedModel'
 import { TextAreaResizable } from '../../UI/GUI/TextAreaResizable'
 import { ChatBody, chatBodyServices } from '../ChatBody'
 import { PartialEditController } from '../PartialEditController'
@@ -70,10 +72,15 @@ export async function renderTextBox(props: ChatProps, ctx: ViewContext, state: C
     const fontSize = 0.875 * ((db.zoomsize ?? 100) / 100)
     const lineHeight = ((db.lineHeight ?? 1.25) * ((db.zoomsize ?? 100) / 100))
     const clickToEdit = db.clickToEdit && idx > -1 && !state.isOptimizedStreamingMessage
-        ? act({ name: CHAT_ACTION.startOriginalEdit, args: { idx, message: props.message ?? '' } })
+        ? act({ name: CHAT_ACTION.startOriginalEdit, args: { idx, message: extractThoughtsFromMessage(props.message ?? '').stripped } })
         : ''
     // 원본: 561-563 (modelShortName). messageGenerationInfo 가 있을 때만 모델 이름을 넘긴다.
-    const modelShortName = props.messageGenerationInfo ? (ctx.services.getModelInfo(props.messageGenerationInfo.model).shortName ?? '') : ''
+    const rawGenModel = props.messageGenerationInfo?.model ?? ''
+    const modelShortName = !props.messageGenerationInfo
+        ? ''
+        : rawGenModel.startsWith('unified:::')
+            ? (findUnifiedModel(db, rawGenModel.slice('unified:::'.length))?.name ?? '')
+            : (ctx.services.getModelInfo(rawGenModel).shortName ?? '')
     // 원본: 553-569 (ChatBody). translated·translating·retranslate 는 ChatBody 가 chatState 에서 읽는다.
     const body = await chatBody({
         character: props.character ?? null,

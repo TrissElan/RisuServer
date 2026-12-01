@@ -537,7 +537,18 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         getModuleToggles: selection.moduleToggles,
         getModuleAssets: () => selection.moduleAssets(),
         getModelInfo: (id) => engines.catalog.getModelInfo((id ?? getDb().aiModel) as string),
-        getGenerationModelString: (name) => getGenerationModelString(getDb(), name),
+        getGenerationModelString: (name) => {
+            if (!name) {
+                const um = resolveUnifiedTextModel(getDb(), selection.chat(), 'model')
+                if (um) {
+                    return `unified:::${um.id}`
+                }
+            }
+            if (name?.startsWith('unified:::')) {
+                return name
+            }
+            return getGenerationModelString(getDb(), name)
+        },
         exampleMessage: (char, name) => exampleMessage({ chatParser: parseCbs, client: clientInfo() }, char, name),
         parseChatML: parseChatMLFn,
         loadLoreBookV3Prompt: lorebookPrompt,

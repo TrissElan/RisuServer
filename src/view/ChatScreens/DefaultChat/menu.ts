@@ -34,7 +34,7 @@ export async function renderChatMenu(ctx: ViewContext, currentCharacter: charact
     }${
         when(db.enableRisuaiProTools, () => row(A.toggleEasyPanel, html`${icon('SparkleIcon')}<span class="ml-2">${ctx.language.easyPanel}</span>`))
     }${each(pluginMenus, ({ menu, index, ico }) => row(A.pluginMenu, html`${ico}<span class="ml-2">${menu.name}</span>`, { args: { index } }))}${
-        when(db.showMenuHypaMemoryModal && ((db.supaModelType !== 'none' && db.hypav2) || db.hypaV3), () => row(A.openHypaMemoryModal, html`${icon('BrainIcon')}<span class="ml-2">${db.hypav2 ? ctx.language.hypaMemoryV2Modal : ctx.language.hypaMemoryV3Modal}</span>`))
+        html`<a href="/chat/${encodeURIComponent(currentCharacter.chaId)}/memory" data-nav class="flex items-center cursor-pointer hover:text-green-500 transition-colors">${icon('BrainIcon')}<span class="ml-2">하이파V3 메모리 요약</span></a>`
     }${
         when(db.translator !== '', () => row(A.toggleAutoTranslateInput, html`${icon('GlobeIcon')}<span class="ml-2">${ctx.language.autoTranslateInput}</span>`, { className: db.useAutoTranslateInput ? 'text-green-500' : 'lg:hover:text-green-500' }))
     }${row(A.screenShot, html`${icon('CameraIcon')}<span class="ml-2">${ctx.language.screenshot}</span>`, { detach: true })}${row(A.postFileFromMenu, html`${icon('ImagePlusIcon')}<span class="ml-2">${ctx.language.postFile}</span>`)}${row(A.toggleAutoSuggestions, html`${icon('ReplyIcon')}<span class="ml-2">${ctx.language.autoSuggest}</span>`, { className: db.useAutoSuggestions ? 'text-green-500' : 'lg:hover:text-green-500' })}${row(A.openModuleList, html`${icon('PackageIcon')}<span class="ml-2">${ctx.language.modules}</span>`, { args: { ref: refArg(props.openModuleList) } })}${

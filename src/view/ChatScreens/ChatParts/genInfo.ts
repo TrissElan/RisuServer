@@ -3,6 +3,7 @@ import type { ActionValue } from '../../../app/session/actions'
 import { act, html, icon, EMPTY } from '../../core'
 import type { Html, ViewContext } from '../../core'
 import { CHAT_ACTION } from '../../../app/actions/ChatScreens/ChatActions'
+import { findUnifiedModel } from '../../../domain/unifiedModel'
 import type { ChatProps, ChatState } from './types'
 
 export function renderGenInfo(props: ChatProps, ctx: ViewContext, state: ChatState): Html {
@@ -12,9 +13,16 @@ export function renderGenInfo(props: ChatProps, ctx: ViewContext, state: ChatSta
 
     // 원본: 449-467 (생성 정보 단추)
     if (props.messageGenerationInfo && (db.requestInfoInsideChat || ctx.services.aiLawApplies())) {
-        const modelInfo = ctx.services.getModelInfo(props.messageGenerationInfo.model)
-        const shortName = modelInfo.shortName ?? modelInfo.name ?? ''
-        const label = shortName.charAt(0).toUpperCase() + shortName.slice(1)
+        const rawModel = props.messageGenerationInfo.model ?? ''
+        let label = ''
+        if (rawModel.startsWith('unified:::')) {
+            const um = findUnifiedModel(db, rawModel.slice('unified:::'.length))
+            label = um?.name || um?.model || rawModel.slice('unified:::'.length)
+        } else {
+            const modelInfo = ctx.services.getModelInfo(rawModel)
+            const shortName = modelInfo.shortName ?? modelInfo.name ?? ''
+            label = shortName.charAt(0).toUpperCase() + shortName.slice(1)
+        }
         const genInfoArgs: ActionValue = idx < 0
             ? { idx, genInfo: props.messageGenerationInfo as unknown as ActionValue }
             : { idx }

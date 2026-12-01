@@ -51,11 +51,12 @@ export async function messageToChat(state: SendChatState, deps: SendChatDeps, ms
         }
     }
     // AGENTS.md 바꾸는 기능 > <Thoughts> 처리:
-    // 기록(msg.data)은 그대로 유지하되, 토큰 효율을 위해 AI 요청 본문 및 thoughts 에서 과거 추론(<Thoughts>, <think>)을 제외한다.
+    // 기록(msg.data / msg.thoughts)은 DB 에 유지하되, 실제 AI 요청 본문 및 thoughts 에서 과거 추론(<Thoughts>, <think>, <thinking>)을 완전히 제외한다.
     const thoughts: string[] = []
     const strippedThoughts = formatedChat
         .replace(/<Thoughts>[\s\S]*?<\/Thoughts>/gi, '')
         .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
     if (strippedThoughts !== formatedChat) {
         formatedChat = strippedThoughts.trim()
     }

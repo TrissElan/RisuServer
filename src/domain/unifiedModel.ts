@@ -42,6 +42,8 @@ export interface UnifiedModel {
     maxResponse?: number
     temperature?: number
     useStreaming?: boolean
+    // 참이면 요청은 스트리밍으로 보내 타임아웃·출력 제한을 우회하되, 완성된 뒤 한 번에 출력한다.
+    decoupledStreaming?: boolean
     // 포맷별 추론 강도 설정(비어 있으면 요청에 추론 필드를 보내지 않는다)
     thinkingMode?: UnifiedThinkingMode
     reasoningEffort?: UnifiedReasoningEffort

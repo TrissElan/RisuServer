@@ -348,4 +348,75 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
         expect(calls[0].arg.formated[2].content).toBe('A1')
         expect(calls[0].arg.formated[3].content).toBe('U1')
     })
+
+    it('decoupledStreaming 이 켜져 있으면 스트리밍으로 요청해 서버에서 끝까지 수집한 뒤 한 번에 success 로 돌려준다', async () => {
+        const models: UnifiedModel[] = [
+            {
+                id: 'dec-1',
+                name: 'Decoupled Claude',
+                kind: 'text',
+                format: 'anthropic',
+                baseUrl: 'https://api.anthropic.com/v1',
+                apiKey: 'k1',
+                model: 'claude-sonnet-4-5',
+                useStreaming: true,
+                decoupledStreaming: true,
+            },
+        ]
+        let sawStreaming = false
+        const deps = {
+            getSettings: () => ({
+                aiModel: 'gpt4o',
+                subModel: 'gpt4o',
+                seperateModelsForAxModels: false,
+                seperateModels: { memory: '', emotion: '', translate: '', otherAx: '' },
+                maxResponse: 500,
+                temperature: 80,
+                useStreaming: false,
+                genTime: 1,
+                extractJson: '',
+                customProxyRequestModel: '',
+                customAPIFormat: LLMFormat.OpenAICompatible,
+                forceReplaceUrl: '',
+                proxyKey: '',
+                customModels: [],
+                systemContentReplacement: '',
+                systemRoleReplacement: 'user',
+                unifiedModels: models,
+                unifiedModelSlots: { textMain: 'dec-1' },
+            }),
+            selection: {
+                getCurrentCharacter: () => ({ name: 'Alice' }),
+                getCurrentChat: () => ({ message: [], note: '', name: 'c1', localLore: [] }),
+            },
+            getModelInfo: () => ({ id: 'gpt4o', name: 'GPT-4o', internalID: 'gpt-4o', format: LLMFormat.OpenAICompatible, flags: [], parameters: [] }),
+            providers: {
+                requestOpenAI: vi.fn(),
+                requestOpenAIResponseAPI: vi.fn(),
+                requestClaude: vi.fn(async (arg: RequestDataArgumentExtended) => {
+                    sawStreaming = arg.useStreaming === true
+                    const stream = new ReadableStream({
+                        start(controller) {
+                            controller.enqueue({ '0': '안녕' })
+                            controller.enqueue({ '0': '안녕하세요, 완성된 응답입니다.' })
+                            controller.close()
+                        },
+                    })
+                    return { type: 'streaming' as const, result: stream }
+                }),
+                requestGoogleCloudVertex: vi.fn(),
+                requestOpenAILegacyInstruct: vi.fn(),
+            },
+            messages: { unknownModel: 'unknown' },
+        } as unknown as RequestDeps
+
+        const run = createRequestChatDataMain(deps)
+        const res = await run({ formated: [{ role: 'user', content: 'hi' }], bias: {}, useStreaming: true }, 'model')
+        expect(sawStreaming).toBe(true)
+        expect(res).toEqual({
+            type: 'success',
+            result: '안녕하세요, 완성된 응답입니다.',
+            model: 'unified:::dec-1',
+        })
+    })
 })

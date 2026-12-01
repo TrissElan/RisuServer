@@ -1,6 +1,7 @@
 // 원본: reference/src/lib/ChatScreens/Chat.svelte
 // 메시지 하나의 동작: 지우기, 고치기, 번역, 북마크, 갈라내기, 끄기, 읽어 주기, 트리거, 생성 정보.
 import type { MessageGenerationInfo } from '../../../domain/chat'
+import { extractThoughtsFromMessage } from '../../../domain/thoughts'
 import { ActionInputError } from '../../session/actions'
 import type { ActionRegistry, ActionValue } from '../../session/actions'
 import { CHAT, chatState } from '../../chat'
@@ -48,6 +49,7 @@ export const CHAT_ACTION = {
     runButtonTrigger: 'lib/ChatScreens/Chat.svelte#runButtonTrigger',
     runFormTrigger: 'lib/ChatScreens/Chat.svelte#runFormTrigger',
     showGenerationInfo: 'lib/ChatScreens/Chat.svelte#showGenerationInfo',
+    showThoughts: 'lib/ChatScreens/Chat.svelte#showThoughts',
     goToBranchSource: 'lib/ChatScreens/Chat.svelte#goToBranchSource',
     copyMessage: 'lib/ChatScreens/Chat.svelte#copyMessage',
 } as const
@@ -69,6 +71,18 @@ function argOf(args: ActionValue): Record<string, unknown> {
 function parseGenInfoArg(raw: unknown): MessageGenerationInfo | null {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
     return typeof (raw as Record<string, unknown>).model === 'string' ? raw as MessageGenerationInfo : null
+}
+
+function preserveThoughtsBeforeEdit(deps: ChatScreensActionDeps, session: Session, idx: number): void {
+    if (idx < 0) return
+    const db = deps.getDatabase()
+    const char = db.characters[session.stores.selectedCharID.get()]
+    const msg = char?.chats?.[char.chatPage]?.message?.[idx]
+    if (!msg) return
+    const inline = extractThoughtsFromMessage(msg.data).thoughts
+    if (inline.length > 0 && (!msg.thoughts || msg.thoughts.length === 0)) {
+        msg.thoughts = inline
+    }
 }
 
 export function registerChatActions(registry: ActionRegistry, deps: ChatScreensActionDeps): void {
@@ -98,13 +112,15 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
         touchesDatabase: true,
         run: async ({ session, args }) => {
             const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
             const data = typeof a.data === 'string' ? a.data : typeof a.message === 'string' ? a.message : ''
-            deps.chat(session).editMessage(parseIdx(a.idx ?? a), data)
+            preserveThoughtsBeforeEdit(deps, session, idx)
+            deps.chat(session).editMessage(idx, extractThoughtsFromMessage(data).stripped)
         },
     })
 
-    // 원본: Chat.svelte:144-153 (toggleOriginalEdit). 편집을 시작할 때 초안을 지금 글로 채우고,
-    // 편집을 끝낼 때 초안을 메시지에 쓴다(원본은 message prop 자체를 고쳐 두었다).
+    // 원본: Chat.svelte:144-153 (toggleOriginalEdit). 편집을 시작할 때 생각의 사슬을 뺀 본문으로 초안을 채우고,
+    // 편집을 끝낼 때 기존 추론은 msg.thoughts 에 보존한 채 깨끗한 본문만 메시지에 쓴다.
     registry.register({
         name: CHAT_ACTION.toggleOriginalEdit,
         touchesDatabase: true,
@@ -115,16 +131,18 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             const current = settleChatEdit(session, deps, idx)
             const draft = chatDraftState(session.local, idx)
             if (chatState(session.local, idx).editMode.get()) {
-                deps.chat(session).toggleOriginalEdit(idx, draft.messageDraft.get())
+                preserveThoughtsBeforeEdit(deps, session, idx)
+                deps.chat(session).toggleOriginalEdit(idx, extractThoughtsFromMessage(draft.messageDraft.get()).stripped)
             } else {
+                const clean = extractThoughtsFromMessage(message).stripped
                 beginChatEdit(session.local, idx, current)
-                draft.messageDraft.set(message)
-                deps.chat(session).toggleOriginalEdit(idx, message)
+                draft.messageDraft.set(clean)
+                deps.chat(session).toggleOriginalEdit(idx, clean)
             }
         },
     })
 
-    // 원본: Chat.svelte:139-142 (startOriginalEdit). 본문을 누르면 편집을 시작한다(clickToEdit).
+    // 원본: Chat.svelte:139-142 (startOriginalEdit). 본문을 누르면 생각의 사슬을 뺀 본문으로 편집을 시작한다(clickToEdit).
     registry.register({
         name: CHAT_ACTION.startOriginalEdit,
         touchesDatabase: false,
@@ -133,7 +151,8 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             const idx = parseIdx(a.idx ?? a)
             const current = settleChatEdit(session, deps, idx)
             beginChatEdit(session.local, idx, current)
-            chatDraftState(session.local, idx).messageDraft.set(typeof a.message === 'string' ? a.message : '')
+            const clean = extractThoughtsFromMessage(typeof a.message === 'string' ? a.message : '').stripped
+            chatDraftState(session.local, idx).messageDraft.set(clean)
             deps.chat(session).startOriginalEdit(idx)
         },
     })
@@ -341,6 +360,30 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             if (genInfo) {
                 chat.ctx.deps.session.dialog.alertRequestData({ genInfo, idx })
             }
+        },
+    })
+
+    // 생각의 사슬(<Thoughts>/<think> 또는 msg.thoughts)을 별도 창(마크다운 모달)으로 보여준다.
+    registry.register({
+        name: CHAT_ACTION.showThoughts,
+        touchesDatabase: false,
+        run: async ({ session, args }) => {
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const db = deps.getDatabase()
+            const char = db.characters[session.stores.selectedCharID.get()]
+            const msg = idx >= 0 ? char?.chats?.[char.chatPage]?.message?.[idx] : undefined
+            const saved = msg?.thoughts ?? []
+            const inline = extractThoughtsFromMessage(msg?.data ?? '').thoughts
+            const thoughts = saved.length > 0 ? saved : inline
+            if (thoughts.length === 0) {
+                return
+            }
+            const body = thoughts.map((t, i) => (thoughts.length > 1 ? `#### 생각 ${i + 1}\n\n${t}` : t)).join('\n\n---\n\n')
+            session.stores.alertStore.set({
+                type: 'markdown',
+                msg: `### 생각의 사슬\n\n${body}`,
+            })
         },
     })
 

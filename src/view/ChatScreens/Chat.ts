@@ -7,6 +7,7 @@ import { CHAT_ACTION, chatDraftState } from '../../app/actions/ChatScreens/ChatA
 import { chatBodyState } from '../../app/actions/ChatScreens/ChatBodyActions'
 import { chatState } from '../../app/chat'
 import { messageOriginOf, sameMessageOrigin } from '../../app/chat/state'
+import { extractThoughtsFromMessage } from '../../domain/thoughts'
 import { ChatBody } from './ChatBody'
 import { renderGenInfo } from './ChatParts/genInfo'
 import { renderGuiHtml } from './ChatParts/guiHtml'
@@ -37,9 +38,10 @@ export const Chat = async (props: ChatComponentProps, ctx: ViewContext): Promise
     const blankMessage = ((props.message === '{{none}}' || props.message === '{{blank}}' || props.message === '') && idx === -1) || isComment
 
     // 원본: 269-270 (displayMessage, renderRawStreaming)
+    // 생각의 사슬(<Thoughts>/<think>)은 챗 본문에서 완전히 숨기고 뇌 아이콘 창에서만 확인한다.
     const displayMessage = props.isOptimizedStreamingMessage ? (props.rawStreamingText ?? '') : (props.message ?? '')
     const renderRawStreaming = props.isOptimizedStreamingMessage === true && props.streamingOptimizationMode === 'strong'
-    const msgDisplay = displayMessage
+    const msgDisplay = extractThoughtsFromMessage(displayMessage).stripped
 
     // 원본: 92-94 (disabled flags)
     const editMode = editLive && st.editMode.get()

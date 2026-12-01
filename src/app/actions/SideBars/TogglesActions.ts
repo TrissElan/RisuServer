@@ -125,6 +125,15 @@ export function registerTogglesActions(registry: ActionRegistry, deps: TogglesAc
                 throw new ActionInputError('캐릭터가 없다')
             }
             char.supaMemory = input
+            // 서버판 장기기억은 HypaV3 단일 방식이므로 채팅방 하이파메모리 토글을 켜면 전역 HypaV3 도 자동 활성화한다.
+            if (input) {
+                db.hypaV3 = true
+                db.memoryAlgorithmType = 'hypaMemoryV3'
+                db.supaModelType = 'none'
+                db.hanuraiEnable = false
+                db.hypav2 = false
+                notifyDatabaseChanged('hypaV3')
+            }
             notifyDatabaseChanged('characters')
         },
     })

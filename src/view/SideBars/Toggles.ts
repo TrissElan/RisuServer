@@ -169,7 +169,7 @@ export const Toggles: Component<TogglesProps> = async (props, ctx) => {
         const jailbreak = hasJailbreakPrompt
             ? html`<div${classAttr('flex mt-2 items-center w-full', { 'justify-end': mobile })}>${await CheckInput({ check: db.jailbreakToggle, bind: { name: TOGGLES_ACTION.setJailbreakToggle }, name: language.jailbreakToggle, reverse: true }, ctx)}</div>`
             : EMPTY
-        const memory = chara && db.hypaV3
+        const memory = chara
             ? html`<div${classAttr('flex mt-2 items-center w-full', { 'justify-end': mobile })}>${await CheckInput({ check: chara.supaMemory, bind: { name: TOGGLES_ACTION.setSupaMemory, args: { index: charaIndex } }, name: language.ToggleHypaMemory, reverse: true }, ctx)}</div>`
             : EMPTY
         return html`<div class="h-48 border-darkborderc p-2 border rounded-sm flex flex-col items-start mt-2 overflow-y-auto">${customSidebar}${jailbreak}${toggles}${memory}</div>`
@@ -179,7 +179,7 @@ export const Toggles: Component<TogglesProps> = async (props, ctx) => {
     const jailbreak = hasJailbreakPrompt
         ? html`<div class="flex mt-2 items-center">${await CheckInput({ check: db.jailbreakToggle, bind: { name: TOGGLES_ACTION.setJailbreakToggle }, name: language.jailbreakToggle }, ctx)}</div>`
         : EMPTY
-    const memory = chara && db.hypaV3
+    const memory = chara
         ? html`<div class="flex mt-2 items-center">${await CheckInput({ check: chara.supaMemory, bind: { name: TOGGLES_ACTION.setSupaMemory, args: { index: charaIndex } }, name: language.ToggleHypaMemory }, ctx)}</div>`
         : EMPTY
     const localVariables = chara

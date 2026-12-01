@@ -146,10 +146,11 @@ describe('Toggles', () => {
         expect(got).toContain(`&quot;onChange&quot;:{&quot;name&quot;:&quot;${TOGGLES_ACTION.toggleLocalVariables}&quot;}`)
     })
 
-    it('제외하는 기억 방식(SupaMemory)의 토글은 그리지 않는다(AGENTS.md 제외하는 기능)', async () => {
+    it('제외하는 기억 방식(SupaMemory) 라벨은 그리지 않고 항상 HypaMemory 토글을 그린다', async () => {
         const db = makeDb({ supaModelType: 'openai', hypaV3: false })
         const got = await render(db, { chara: db.characters[0] })
         expect(got).not.toContain('Toggle SupaMemory')
-        expect(got).not.toContain(TOGGLES_ACTION.setSupaMemory)
+        expect(got).toContain('Toggle HypaMemory')
+        expect(got).toContain(TOGGLES_ACTION.setSupaMemory)
     })
 })
