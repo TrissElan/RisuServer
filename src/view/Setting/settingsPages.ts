@@ -38,6 +38,7 @@ import type { GlobalLoreBookSettingsProps } from './Pages/GlobalLoreBookSettings
 import { GlobalRegex } from './Pages/GlobalRegex'
 import { HotkeySettings } from './Pages/HotkeySettings'
 import { LanguageSettings } from './Pages/LanguageSettings'
+import { LongTermMemorySettings } from './Pages/LongTermMemorySettings'
 import { ModuleSettings } from './Pages/Module/ModuleSettings'
 import type { ModuleSettingsProps } from './Pages/Module/ModuleSettings'
 import { OtherBotSettings } from './Pages/OtherBotSettings'
@@ -113,6 +114,7 @@ export function createSettingsPages(children: SettingsPageChildren = {}): Readon
         14: (_env, ctx) => ModuleSettings({ menu: children.moduleLists }, ctx),
         15: (_env, ctx) => HotkeySettings({}, ctx),
         16: (_env, ctx) => UnifiedModelSettings({}, ctx),
+        18: (_env, ctx) => LongTermMemorySettings({}, ctx),
     }
 }
 

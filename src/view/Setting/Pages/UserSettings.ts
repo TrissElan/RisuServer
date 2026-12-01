@@ -23,8 +23,7 @@ export const UserSettings: Component = async (_props, ctx) => {
             await button(A.loadBackupLocal, language.loadBackupLocal),
             await button(A.loadInternalBackup, language.loadInternalBackup),
             await button(A.cleanColdStorage, language.cleanColdStorage),
-            await button(A.exportAsDataset, language.exportAsDataset),
         ]
-        return html`<h2 class="mb-2 text-2xl font-bold mt-2">${language.account} &amp; ${language.files}</h2> ${buttons.flatMap((b, i) => (i === 0 ? [b] : [' ', b]))} <div class="bg-darkbg p-3 rounded-md mb-2 flex flex-col items-start mt-2"><div class="w-full"><h1 class="text-3xl font-black min-w-0">Risu Account</h1></div><span>${language.notLoggedIn}</span> <button class="bg-selected p-2 rounded-md mt-2 hover:bg-blue-500 transition-colors"> Login </button></div>`
+        return html`<h2 class="mb-2 text-2xl font-bold mt-2">백업 및 데이터 관리</h2> ${buttons.flatMap((b, i) => (i === 0 ? [b] : [' ', b]))}`
     })
 }

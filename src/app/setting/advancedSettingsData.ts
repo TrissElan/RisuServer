@@ -22,27 +22,6 @@ export const advancedSettingsItems: SettingItem[] = [
         options: { min: 0 }
     },
 
-    // Prompts
-    {
-        id: 'adv.addPrompt', type: 'text', labelKey: 'additionalPrompt', bindKey: 'additionalPrompt',
-        helpKey: 'additionalPrompt'
-    },
-    {
-        id: 'adv.descPrefix', type: 'text', labelKey: 'descriptionPrefix', bindKey: 'descriptionPrefix'
-    },
-    {
-        id: 'adv.emoPrompt', type: 'text', labelKey: 'emotionPrompt', bindKey: 'emotionPrompt2',
-        helpKey: 'emotionPrompt', options: { placeholder: 'Leave it blank to use default' }
-    },
-    {
-        id: 'adv.keiUrl', type: 'text', fallbackLabel: 'Kei Server URL', bindKey: 'keiServerURL',
-        options: { placeholder: 'Leave it blank to use default' }
-    },
-    {
-        id: 'adv.presetChain', type: 'text', labelKey: 'presetChain', bindKey: 'presetChain',
-        helpKey: 'presetChain', options: { placeholder: 'Leave it blank to not use' }
-    },
-
     // Request Settings
     {
         id: 'adv.retries', type: 'number', labelKey: 'requestretrys', bindKey: 'requestRetrys',
@@ -67,18 +46,6 @@ export const advancedSettingsItems: SettingItem[] = [
             ]
         }
     },
-
-    // Keep Session alive
-    {
-        id: 'adv.keepSessionAlive', type: 'select', labelKey: 'keepSessionAlive', bindKey: 'keepSessionAlive', helpKey: 'keepSessionAlive',
-        options: {
-            selectOptions: [
-                { value: 'off', label: 'Off' },
-                { value: 'sound', label: 'Via Sound' },
-            ]
-        }
-    },
-    
 
     // Height Mode
     {

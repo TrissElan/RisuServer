@@ -7,7 +7,7 @@ import { attachSettingsEffects, registerSettingsActions, SETTINGS_ACTION, settin
 function setup(client?: { screenWidth: number, screenHeight: number, language: string, timeZone: string }) {
     const t = createTestSession({ client })
     const registry = createActionRegistry({ logger: t.logger })
-    registerSettingsActions(registry, { logger: t.logger })
+    registerSettingsActions(registry, { logger: t.logger, getDatabase: () => t.db })
     const run = async (name: string, args: unknown, input: unknown = null) => {
         const result = registry.start(t.session, name, args, input)
         if (result.status === 'started') {
@@ -21,7 +21,7 @@ function setup(client?: { screenWidth: number, screenHeight: number, language: s
 describe('Settings 동작', () => {
     it('selectMenu: 메뉴 단추의 번호만 받는다(77 은 후원자 메뉴가 없으므로 거절)', async () => {
         const t = setup()
-        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16]) {
+        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18]) {
             expect((await t.run(SETTINGS_ACTION.selectMenu, { index })).status, String(index)).toBe('started')
             expect(t.session.stores.SettingsMenuIndex.get()).toBe(index)
         }
@@ -30,12 +30,31 @@ describe('Settings 동작', () => {
         }
     })
 
-    it('goPromptTemplate 은 13, goBack 은 1 로 바꾼다', async () => {
-        const t = setup()
-        await t.run(SETTINGS_ACTION.goPromptTemplate, null)
-        expect(t.session.stores.SettingsMenuIndex.get()).toBe(13)
-        await t.run(SETTINGS_ACTION.goBack, null)
-        expect(t.session.stores.SettingsMenuIndex.get()).toBe(1)
+    it('프롬프트 프리셋(13)의 goBack 은 숨김 경로(1)로 빠지지 않고 기본 메뉴(16) 또는 직전 메뉴로 돌아간다', async () => {
+        const wide = setup({ screenWidth: 1280, screenHeight: 800, language: 'en', timeZone: 'UTC' })
+        // 왼쪽 메뉴에서 13으로 들어온 뒤 뒤로가기 -> 16(모델 관리)
+        await wide.run(SETTINGS_ACTION.selectMenu, { index: 13 })
+        expect(wide.session.stores.SettingsMenuIndex.get()).toBe(13)
+        await wide.run(SETTINGS_ACTION.goBack, null)
+        expect(wide.session.stores.SettingsMenuIndex.get()).toBe(16)
+
+        // showLegacyModelSettings 가 꺼져 있으면 goPromptTemplate 후에도 숨김 경로(1)가 아닌 16으로 돌아간다
+        await wide.run(SETTINGS_ACTION.goPromptTemplate, null)
+        expect(wide.session.stores.SettingsMenuIndex.get()).toBe(13)
+        await wide.run(SETTINGS_ACTION.goBack, null)
+        expect(wide.session.stores.SettingsMenuIndex.get()).toBe(16)
+
+        // showLegacyModelSettings 가 켜져 있고 goPromptTemplate 으로 진입했으면 1로 돌아간다
+        wide.db.showLegacyModelSettings = true
+        await wide.run(SETTINGS_ACTION.goPromptTemplate, null)
+        await wide.run(SETTINGS_ACTION.goBack, null)
+        expect(wide.session.stores.SettingsMenuIndex.get()).toBe(1)
+
+        // 모바일(< 700)에서는 메뉴 목록(-1)으로 돌아간다
+        const narrow = setup({ screenWidth: 600, screenHeight: 800, language: 'en', timeZone: 'UTC' })
+        await narrow.run(SETTINGS_ACTION.selectMenu, { index: 13 })
+        await narrow.run(SETTINGS_ACTION.goBack, null)
+        expect(narrow.session.stores.SettingsMenuIndex.get()).toBe(-1)
     })
 
     it('closeSettings 는 창을 닫는다', async () => {

@@ -86,35 +86,55 @@ export function createRequestClaude(deps: AnthropicRequestDeps) {
         })
 
         // Handle thinking mode: off, adaptive, or budget
-        const thinkingType = resolveClaudeThinkingType(arg.modelInfo.flags, db.thinkingType)
-
-        if(thinkingType === 'off'){
-            if(arg.modelInfo.flags.includes(LLMFlags.claudeThinkingOnByDefault)){
+        if (arg.unifiedReasoning) {
+            const ur = arg.unifiedReasoning
+            delete body.thinking
+            if (ur.thinkingMode === 'off') {
                 body.thinking = { type: 'disabled' }
             }
-            else {
+            else if (ur.thinkingMode === 'adaptive') {
+                body.thinking = { type: 'adaptive', display: 'summarized' }
+                body.output_config = { effort: ur.reasoningEffort || 'high' }
+            }
+            else if (ur.thinkingMode === 'budget' && ur.thinkingBudget && ur.thinkingBudget > 0) {
+                body.thinking = {
+                    type: 'enabled',
+                    budget_tokens: ur.thinkingBudget,
+                    display: 'summarized',
+                }
+            }
+        }
+        else {
+            const thinkingType = resolveClaudeThinkingType(arg.modelInfo.flags, db.thinkingType)
+
+            if(thinkingType === 'off'){
+                if(arg.modelInfo.flags.includes(LLMFlags.claudeThinkingOnByDefault)){
+                    body.thinking = { type: 'disabled' }
+                }
+                else {
+                    delete body.thinking
+                }
+            }
+            else if(thinkingType === 'adaptive' && arg.modelInfo.flags.includes(LLMFlags.claudeAdaptiveThinking)){
+                // Adaptive thinking mode
+                delete body.thinking
+                body.thinking = { type: 'adaptive', display: 'summarized' }
+                let effort = db.adaptiveThinkingEffort ?? 'high'
+                if(effort === 'xhigh' && !arg.modelInfo.flags.includes(LLMFlags.claudeXHighEffort)){
+                    effort = 'high'
+                }
+                body.output_config = { effort }
+            }
+            else if(body?.thinking?.budget_tokens === 0){
                 delete body.thinking
             }
-        }
-        else if(thinkingType === 'adaptive' && arg.modelInfo.flags.includes(LLMFlags.claudeAdaptiveThinking)){
-            // Adaptive thinking mode
-            delete body.thinking
-            body.thinking = { type: 'adaptive', display: 'summarized' }
-            let effort = db.adaptiveThinkingEffort ?? 'high'
-            if(effort === 'xhigh' && !arg.modelInfo.flags.includes(LLMFlags.claudeXHighEffort)){
-                effort = 'high'
+            else if(body?.thinking?.budget_tokens && body?.thinking?.budget_tokens > 0){
+                body.thinking.type = 'enabled'
+                body.thinking.display = 'summarized'
             }
-            body.output_config = { effort }
-        }
-        else if(body?.thinking?.budget_tokens === 0){
-            delete body.thinking
-        }
-        else if(body?.thinking?.budget_tokens && body?.thinking?.budget_tokens > 0){
-            body.thinking.type = 'enabled'
-            body.thinking.display = 'summarized'
-        }
-        else if(body?.thinking?.budget_tokens === null){
-            delete body.thinking
+            else if(body?.thinking?.budget_tokens === null){
+                delete body.thinking
+            }
         }
 
         if(systemPrompt === ''){
@@ -122,7 +142,9 @@ export function createRequestClaude(deps: AnthropicRequestDeps) {
         }
 
         const bedrock = arg.modelInfo.format === LLMFormat.AWSBedrockClaude
-        const additionalParams = getAdditionalParameters(db, aiModel)
+        const additionalParams = arg.unifiedAdditionalParams !== undefined
+            ? arg.unifiedAdditionalParams
+            : getAdditionalParameters(db, aiModel)
         const hasCustomAnthropicBeta = additionalParams.some(([key]) => {
             return key.startsWith('header::') && localeLowerCase(key.slice('header::'.length), deps.language()) === 'anthropic-beta'
         })

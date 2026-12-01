@@ -17,6 +17,7 @@
 // 효과(원본 28-30행의 script 최상위 코드) → attachSettingsEffects
 //   if (window.innerWidth >= 900 && $SettingsMenuIndex === -1 && !$MobileGUI) $SettingsMenuIndex = 1
 //   이 컴포넌트가 만들어질 때(설정 창이 열릴 때) 한 번 돈다. 서버판은 settingsOpen 이 참이 될 때 한 번 한다(그 값이 바뀌는 즉시, 화면이 그려지기 전에).
+import type { Database } from '../../../domain/database'
 import type { Logger } from '../../../ports/logger'
 import { ActionInputError } from '../../session/actions'
 import type { ActionRegistry } from '../../session/actions'
@@ -38,13 +39,15 @@ export const SETTINGS_ACTION = {
     closeLoreList: `${SETTINGS}#closeLoreList`,
 } as const
 
-// 메뉴 번호: 16(통합 모델 관리, 기본), 13(프롬프트 프리셋), 기존 레거시 1·2 포함.
-export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16]
+// 메뉴 번호: 16(통합 모델 관리, 기본), 13(프롬프트 프리셋), 18(장기기억 HypaV3), 기존 레거시 1·2 포함.
+export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18]
 
 // 원본 Settings.svelte 의 $state openLoreList (27행)
 export function settingsLocalState(local: LocalStateAccess) {
     return {
         openLoreList: local.store(SETTINGS, 'openLoreList', () => false),
+        // 프롬프트 프리셋(13)에서 뒤로가기 눌렀을 때 돌아갈 메뉴 번호(숨김 처리된 레거시 1로 빠지지 않게 기본 16)
+        promptReturnMenu: local.store(SETTINGS, 'promptReturnMenu', () => 16),
     }
 }
 
@@ -74,13 +77,18 @@ function parsePluginMenuArgs(raw: unknown): PluginMenuArgs {
 // 원본: reference/src/lib/Setting/Settings.svelte (창 너비 700 을 가르는 곳)
 export const SETTINGS_PANE_WIDTH = 700
 
-export function registerSettingsActions(registry: ActionRegistry, deps: { logger: Logger }): void {
+export function registerSettingsActions(registry: ActionRegistry, deps: { logger: Logger, getDatabase?: () => Database | undefined }): void {
     registry.register<MenuArgs, null>({
         name: SETTINGS_ACTION.selectMenu,
         parseArgs: parseMenuArgs,
         parseInput: parseNone,
         touchesDatabase: false,
         run({ session, args }) {
+            if (args.index === 13) {
+                const prev = session.stores.SettingsMenuIndex.get()
+                const target = prev >= 0 && prev !== 13 && prev !== 1 && prev !== 2 ? prev : 16
+                settingsLocalState(session.local).promptReturnMenu.set(target)
+            }
             session.stores.SettingsMenuIndex.set(args.index)
         },
     })
@@ -144,6 +152,7 @@ export function registerSettingsActions(registry: ActionRegistry, deps: { logger
         parseInput: parseNone,
         touchesDatabase: false,
         run({ session }) {
+            settingsLocalState(session.local).promptReturnMenu.set(1)
             session.stores.SettingsMenuIndex.set(13)
         },
     })
@@ -154,7 +163,17 @@ export function registerSettingsActions(registry: ActionRegistry, deps: { logger
         parseInput: parseNone,
         touchesDatabase: false,
         run({ session }) {
-            session.stores.SettingsMenuIndex.set(1)
+            if (session.clientInfo().screenWidth < SETTINGS_PANE_WIDTH) {
+                session.stores.SettingsMenuIndex.set(-1)
+                return
+            }
+            const ret = settingsLocalState(session.local).promptReturnMenu.get()
+            const allowLegacy = deps.getDatabase?.()?.showLegacyModelSettings === true
+            if (ret === 1 && allowLegacy) {
+                session.stores.SettingsMenuIndex.set(1)
+                return
+            }
+            session.stores.SettingsMenuIndex.set(ret === 1 || ret === 2 || ret === 13 ? 16 : ret)
         },
     })
 

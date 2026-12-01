@@ -43,4 +43,58 @@ describe('UnifiedModelSettings', () => {
         expect(poolHtml).toContain('Anthropic 공용')
         expect(poolHtml).toContain('••••5678')
     })
+
+    it('포맷별 추론 강도 UI 와 고급 설정(OpenRouter Fallback 등) 입력칸을 렌더링한다', async () => {
+        const t = createTestView({
+            db: {
+                unifiedModels: [
+                    {
+                        id: 'u-oai',
+                        name: 'OpenRouter Main',
+                        kind: 'text',
+                        format: 'openai-chat',
+                        baseUrl: 'https://openrouter.ai/api/v1',
+                        apiKey: '',
+                        model: 'anthropic/claude-sonnet-4',
+                        reasoningEffort: 'high',
+                        additionalParams: 'route=fallback\nprovider=json::{"allow_fallbacks":true}',
+                    },
+                    {
+                        id: 'u-gem',
+                        name: 'Gemini 3',
+                        kind: 'text',
+                        format: 'gemini',
+                        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+                        apiKey: '',
+                        model: 'gemini-3-pro',
+                        thinkingMode: 'level',
+                        reasoningEffort: 'medium',
+                    },
+                ],
+                unifiedModelSlots: { textMain: 'u-oai' },
+            } as never,
+        })
+
+        // 목록 카드 배지 확인
+        const listHtml = (await UnifiedModelSettings({}, t.ctx)).html
+        expect(listHtml).toContain('추론: high')
+        expect(listHtml).toContain('고급설정 2')
+        expect(listHtml).toContain('추론: medium')
+
+        // OpenAI 편집 화면 확인
+        unifiedModelLocalState(t.session.local).editingId.set('u-oai')
+        const oaiHtml = (await UnifiedModelSettings({}, t.ctx)).html
+        expect(oaiHtml).toContain('추론 강도 (Reasoning Effort)')
+        expect(oaiHtml).toContain('모델 플래그 (Flags · Gemma/Qwen 역할 보정 등)')
+        expect(oaiHtml).toContain('User 시작 강제')
+        expect(oaiHtml).toContain('고급 설정 — 추가 요청 파라미터 / 헤더')
+        expect(oaiHtml).toContain('2개 항목 적용 중')
+        expect(oaiHtml).toContain('route=fallback')
+
+        // Gemini 편집 화면 확인
+        unifiedModelLocalState(t.session.local).editingId.set('u-gem')
+        const gemHtml = (await UnifiedModelSettings({}, t.ctx)).html
+        expect(gemHtml).toContain('Gemini ThinkingConfig')
+        expect(gemHtml).toContain('추론 강도 레벨 (thinkingLevel)')
+    })
 })

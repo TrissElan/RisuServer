@@ -1,5 +1,11 @@
-import { LLMFlags, LLMFormat, LLMTokenizer } from '../../../../domain/llm'
-import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedTextModel } from '../../../../domain/unifiedModel'
+import { LLMFormat, LLMTokenizer } from '../../../../domain/llm'
+import {
+    parseUnifiedAdditionalParams,
+    resolveUnifiedModelApiKey,
+    resolveUnifiedModelFlags,
+    resolveUnifiedModelUrl,
+    resolveUnifiedTextModel,
+} from '../../../../domain/unifiedModel'
 import type { UnifiedModel } from '../../../../domain/unifiedModel'
 import { safeStructuredClone } from '../../../../shared/clone'
 import { LLMProvider } from '../../catalog/types'
@@ -21,6 +27,7 @@ import { requestWebLLM } from './webLLM'
 export type ChatDataMainFn = (arg:requestDataArgument, model:ModelModeExtended, abortSignal?:AbortSignal|null) => Promise<requestDataResponse>
 
 function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
+    const flags = resolveUnifiedModelFlags(um)
     switch (um.format) {
         case 'openai-responses':
             return {
@@ -30,7 +37,7 @@ function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
                 format: LLMFormat.OpenAIResponseAPI,
                 tokenizer: LLMTokenizer.tiktokenCl100kBase,
                 provider: LLMProvider.AsIs,
-                flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                flags,
                 parameters: ['temperature', 'top_p'],
             }
         case 'anthropic':
@@ -41,7 +48,7 @@ function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
                 format: LLMFormat.Anthropic,
                 tokenizer: LLMTokenizer.Claude,
                 provider: LLMProvider.AsIs,
-                flags: [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                flags,
                 parameters: ['temperature', 'top_p', 'top_k'],
             }
         case 'gemini':
@@ -52,7 +59,7 @@ function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
                 format: LLMFormat.GoogleCloud,
                 tokenizer: LLMTokenizer.GoogleCloud,
                 provider: LLMProvider.AsIs,
-                flags: [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                flags,
                 parameters: ['temperature', 'top_p', 'top_k'],
             }
         default:
@@ -63,7 +70,7 @@ function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
                 format: LLMFormat.OpenAICompatible,
                 tokenizer: LLMTokenizer.tiktokenCl100kBase,
                 provider: LLMProvider.AsIs,
-                flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                flags,
                 parameters: ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty'],
             }
     }
@@ -118,6 +125,12 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
                 ? (unifiedModel.baseUrl.trim() || 'https://generativelanguage.googleapis.com/v1beta')
                 : resolveUnifiedModelUrl(unifiedModel, { streaming: targ.useStreaming })
             targ.key = resolveUnifiedModelApiKey(db, unifiedModel)
+            targ.unifiedReasoning = {
+                thinkingMode: unifiedModel.thinkingMode,
+                reasoningEffort: unifiedModel.reasoningEffort,
+                thinkingBudget: unifiedModel.thinkingBudget,
+            }
+            targ.unifiedAdditionalParams = parseUnifiedAdditionalParams(unifiedModel.additionalParams)
         } else {
             if(targ.aiModel === 'reverse_proxy'){
                 targ.modelInfo.internalID = db.customProxyRequestModel

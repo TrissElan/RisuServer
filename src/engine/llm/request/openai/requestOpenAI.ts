@@ -214,6 +214,10 @@ export function createRequestOpenAI(
             }
         )
 
+        if (arg.unifiedReasoning?.reasoningEffort) {
+            body.reasoning_effort = arg.unifiedReasoning.reasoningEffort
+        }
+
         if (arg.modelInfo.flags.includes(LLMFlags.deepSeekThinkingToggle)) {
             if (db.deepseekThinkingType === 'enabled') {
                 body.thinking = {
@@ -332,7 +336,10 @@ export function createRequestOpenAI(
             body.n = db.genTime
         }
 
-        body = applyAdditionalParameters(body, headers, getAdditionalParameters(db, aiModel))
+        const additionalParams = arg.unifiedAdditionalParams !== undefined
+            ? arg.unifiedAdditionalParams
+            : getAdditionalParameters(db, aiModel)
+        body = applyAdditionalParameters(body, headers, additionalParams)
 
         // Some aux flows are intentionally non-streaming (e.g. memory/translate).
         // If custom Additional Parameters contains stream=true, force non-stream mode back.

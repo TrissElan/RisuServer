@@ -16,9 +16,9 @@ async function render(db: Record<string, unknown> = {}) {
 }
 
 describe('UserSettings', () => {
-    it('제목과 단추 여섯 개가 원본 순서로 나온다(Google Drive 단추 둘은 제외한 기능)', async () => {
-        const { host } = await render()
-        expect(host.querySelector('h2')?.textContent).toBe('Account & Files')
+    it('Risu Account 와 Login 없이 백업·보관 데이터 정리 단추 다섯 개만 그린다', async () => {
+        const { host } = await render({ account: { id: 'x', token: 't', data: {} } })
+        expect(host.querySelector('h2')?.textContent).toBe('백업 및 데이터 관리')
         const buttons = Array.from(host.querySelectorAll('button.mt-2')).filter((b) => b.getAttribute('data-act'))
         expect(buttons.map((b) => [b.textContent?.trim(), b.getAttribute('data-act')])).toEqual([
             ['Save Backup Locally', A.saveBackupLocal],
@@ -26,24 +26,9 @@ describe('UserSettings', () => {
             ['Load Backup Locally', A.loadBackupLocal],
             ['Load Internal Backup', A.loadInternalBackup],
             ['Clean Unused Cold Storage', A.cleanColdStorage],
-            ['Export Save as Dataset', A.exportAsDataset],
         ])
-    })
-    it('Google Drive 백업 단추는 그리지 않는다', async () => {
-        const { host } = await render()
-        const texts = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim())
-        expect(texts).not.toContain('Save Backup')
-        expect(texts).not.toContain('Load Backup')
-        expect(texts).not.toContain('Load Auto Server Backup')
-    })
-    it('계정 영역은 늘 계정이 없을 때의 모습이다(DB 에 계정이 있어도)', async () => {
-        const { host } = await render({ account: { id: 'x', token: 't', data: {} } })
-        expect(host.querySelector('h1')?.textContent).toBe('Risu Account')
-        expect(host.textContent).toContain('Not Logged in to Risu Account')
-        expect(host.textContent).not.toContain('ID: x')
-        const login = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Login')!
-        expect(login).toBeDefined()
-        expect(Array.from(login.attributes).some((a) => a.name.startsWith('data-act'))).toBe(false)
-        expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Logout')).toBe(false)
+        expect(host.textContent).not.toContain('Risu Account')
+        expect(host.textContent).not.toContain('Login')
+        expect(host.textContent).not.toContain('Save Backup\n')
     })
 })

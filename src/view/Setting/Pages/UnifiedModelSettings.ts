@@ -7,9 +7,13 @@ import {
 } from '../../../app/actions/Setting/Pages/UnifiedModelActions'
 import type { UnifiedModelTab } from '../../../app/actions/Setting/Pages/UnifiedModelActions'
 import {
+    UNIFIED_MODEL_FLAG_DEFS,
+    defaultFlagsForTextFormat,
     formatsForKind,
     getUnifiedFormatSpec,
     maskApiKey,
+    parseUnifiedAdditionalParams,
+    resolveUnifiedModelFlags,
     resolveUnifiedModelUrl,
 } from '../../../domain/unifiedModel'
 import type { ApiKeyPoolEntry, UnifiedModel, UnifiedModelSlots } from '../../../domain/unifiedModel'
@@ -44,6 +48,127 @@ function renderKeyPoolTab(pool: ApiKeyPoolEntry[], models: UnifiedModel[]): Html
     })}</div>`
 }
 
+const OPENAI_EFFORT_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: '', label: '미지정 (전송 안 함)' },
+    { value: 'none', label: 'none (추론 끄기)' },
+    { value: 'minimal', label: 'minimal (최소)' },
+    { value: 'low', label: 'low (낮음)' },
+    { value: 'medium', label: 'medium (보통)' },
+    { value: 'high', label: 'high (높음)' },
+    { value: 'xhigh', label: 'xhigh (매우 높음)' },
+]
+
+const ANTHROPIC_EFFORT_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: 'low', label: 'low (낮음)' },
+    { value: 'medium', label: 'medium (보통)' },
+    { value: 'high', label: 'high (높음 · 기본)' },
+    { value: 'xhigh', label: 'xhigh (매우 높음)' },
+    { value: 'max', label: 'max (최대)' },
+]
+
+const GEMINI_LEVEL_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: '', label: '선택하세요' },
+    { value: 'minimal', label: 'minimal (최소)' },
+    { value: 'low', label: 'low (낮음)' },
+    { value: 'medium', label: 'medium (보통)' },
+    { value: 'high', label: 'high (높음)' },
+]
+
+function reasoningSummaryBadge(m: UnifiedModel): string | null {
+    if (m.kind !== 'text') {
+        return null
+    }
+    if (m.format === 'openai-chat' || m.format === 'openai-responses') {
+        return m.reasoningEffort ? `추론: ${m.reasoningEffort}` : null
+    }
+    if (m.format === 'anthropic') {
+        if (m.thinkingMode === 'off') return '추론: 끔'
+        if (m.thinkingMode === 'adaptive') return `추론: 적응형(${m.reasoningEffort || 'high'})`
+        if (m.thinkingMode === 'budget' && m.thinkingBudget) return `추론: ${m.thinkingBudget}토큰`
+        return null
+    }
+    if (m.format === 'gemini') {
+        if (m.thinkingMode === 'budget' && m.thinkingBudget !== undefined) {
+            return m.thinkingBudget === 0 ? '추론: 끔(0)' : `추론: ${m.thinkingBudget}토큰`
+        }
+        if (m.thinkingMode === 'level' && m.reasoningEffort) {
+            return `추론: ${m.reasoningEffort}`
+        }
+        return null
+    }
+    return null
+}
+
+function renderReasoningSection(model: UnifiedModel): Html {
+    if (model.kind !== 'text') {
+        return EMPTY
+    }
+    if (model.format === 'openai-chat' || model.format === 'openai-responses') {
+        const current = model.reasoningEffort ?? ''
+        const fieldHint = model.format === 'openai-responses'
+            ? '요청 본문에 reasoning.effort (및 summary: "auto")로 전달됩니다.'
+            : '요청 본문에 reasoning_effort 필드로 전달됩니다.'
+        return html`<div class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3 flex flex-col gap-2"><div class="flex flex-wrap items-center justify-between gap-1"><span class="text-xs font-semibold text-textcolor">추론 강도 설정</span><span class="text-[11px] text-textcolor2">${fieldHint}</span></div><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 강도 (Reasoning Effort)</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'reasoningEffort' }, value: 'self' })}>${each(OPENAI_EFFORT_OPTIONS, (opt) => html`<option value="${opt.value}"${current === opt.value ? html` selected` : EMPTY}>${opt.label}</option>`)}</select></label></div>`
+    }
+    if (model.format === 'anthropic') {
+        const mode = model.thinkingMode ?? ''
+        const effort = model.reasoningEffort || 'high'
+        const detailField = mode === 'budget'
+            ? html`<label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 토큰 예산 (thinking.budget_tokens)</span><input type="number" min="1024" step="256" value="${model.thinkingBudget ?? ''}" placeholder="예: 4096" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'thinkingBudget' }, value: 'self' })} /></label>`
+            : mode === 'adaptive'
+                ? html`<label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">적응형 추론 강도 (output_config.effort)</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'reasoningEffort' }, value: 'self' })}>${each(ANTHROPIC_EFFORT_OPTIONS, (opt) => html`<option value="${opt.value}"${effort === opt.value ? html` selected` : EMPTY}>${opt.label}</option>`)}</select></label>`
+                : EMPTY
+        return html`<div class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3 flex flex-col gap-2"><div class="flex flex-wrap items-center justify-between gap-1"><span class="text-xs font-semibold text-textcolor">추론 강도 설정 (Anthropic Thinking)</span><span class="text-[11px] text-textcolor2">Claude 세대에 맞는 방식을 선택하세요.</span></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 방식</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'thinkingMode' }, value: 'self' })}><option value=""${mode === '' ? html` selected` : EMPTY}>미지정 (전송 안 함)</option><option value="off"${mode === 'off' ? html` selected` : EMPTY}>끄기 (thinking: disabled)</option><option value="budget"${mode === 'budget' ? html` selected` : EMPTY}>예산 토큰 (budget_tokens · 3.7/4.x)</option><option value="adaptive"${mode === 'adaptive' ? html` selected` : EMPTY}>적응형 강도 (adaptive · 4.6 계열)</option></select></label>${detailField}</div></div>`
+    }
+    if (model.format === 'gemini') {
+        const mode = model.thinkingMode ?? ''
+        const level = model.reasoningEffort ?? ''
+        const detailField = mode === 'budget'
+            ? html`<label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 토큰 예산 (thinkingBudget · 0이면 끔)</span><input type="number" min="0" step="256" value="${model.thinkingBudget ?? ''}" placeholder="예: 8192" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'thinkingBudget' }, value: 'self' })} /></label>`
+            : mode === 'level'
+                ? html`<label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 강도 레벨 (thinkingLevel)</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'reasoningEffort' }, value: 'self' })}>${each(GEMINI_LEVEL_OPTIONS, (opt) => html`<option value="${opt.value}"${level === opt.value ? html` selected` : EMPTY}>${opt.label}</option>`)}</select></label>`
+                : EMPTY
+        return html`<div class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3 flex flex-col gap-2"><div class="flex flex-wrap items-center justify-between gap-1"><span class="text-xs font-semibold text-textcolor">추론 강도 설정 (Gemini ThinkingConfig)</span><span class="text-[11px] text-textcolor2">2.5는 토큰 예산, 3.x는 강도 레벨을 사용합니다.</span></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">추론 방식</span><select class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'thinkingMode' }, value: 'self' })}><option value=""${mode === '' ? html` selected` : EMPTY}>미지정 (전송 안 함)</option><option value="budget"${mode === 'budget' ? html` selected` : EMPTY}>토큰 예산 (thinkingBudget · 2.5 계열)</option><option value="level"${mode === 'level' ? html` selected` : EMPTY}>강도 레벨 (thinkingLevel · 3.x 계열)</option></select></label>${detailField}</div></div>`
+    }
+    return EMPTY
+}
+
+function hasCustomFlags(model: UnifiedModel): boolean {
+    if (model.kind !== 'text' || !Array.isArray(model.flags)) {
+        return false
+    }
+    const def = defaultFlagsForTextFormat(model.format).slice().sort((a, b) => a - b)
+    const cur = model.flags.slice().sort((a, b) => a - b)
+    return def.length !== cur.length || def.some((v, i) => v !== cur[i])
+}
+
+function renderFlagsSection(model: UnifiedModel): Html {
+    if (model.kind !== 'text') {
+        return EMPTY
+    }
+    const active = new Set(resolveUnifiedModelFlags(model))
+    const roleFlags = UNIFIED_MODEL_FLAG_DEFS.filter((d) => d.group === 'role')
+    const compatFlags = UNIFIED_MODEL_FLAG_DEFS.filter((d) => d.group === 'compat')
+    const chip = (d: (typeof UNIFIED_MODEL_FLAG_DEFS)[number]) => {
+        const on = active.has(d.flag)
+        return html`<button type="button" title="${d.code}: ${d.desc}"${classAttr('rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col gap-0.5', {
+            'border-selected bg-selected/25 text-textcolor': on,
+            'border-darkborderc bg-bgcolor text-textcolor2 hover:text-textcolor hover:border-textcolor2': !on,
+        })}${act({ name: A.toggleFlag, args: { id: model.id, flag: d.flag } })}><span class="text-xs font-semibold leading-tight">${on ? '✓ ' : ''}${d.label}</span><span class="text-[10px] opacity-75 leading-tight">${d.desc}</span></button>`
+    }
+    const open = hasCustomFlags(model)
+    return html`<details class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3"${open ? html` open` : EMPTY}><summary class="cursor-pointer select-none text-xs font-semibold text-textcolor flex items-center justify-between gap-2"><span>모델 플래그 (Flags · Gemma/Qwen 역할 보정 등)</span><span class="rounded bg-bgcolor px-2 py-0.5 text-[11px] font-normal text-textcolor2">${active.size}개 켜짐</span></summary><div class="mt-3 flex flex-col gap-3"><div><div class="text-[11px] font-medium text-textcolor2 mb-1.5">역할 · 시스템 프롬프트 보정</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${each(roleFlags, chip)}</div></div><div><div class="text-[11px] font-medium text-textcolor2 mb-1.5">API 호환 · 멀티모달</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${each(compatFlags, chip)}</div></div></div></details>`
+}
+
+function renderAdvancedParamsSection(model: UnifiedModel): Html {
+    if (model.kind !== 'text') {
+        return EMPTY
+    }
+    const parsedCount = parseUnifiedAdditionalParams(model.additionalParams).length
+    const hasValue = (model.additionalParams ?? '').trim() !== ''
+    return html`<details class="rounded-lg border border-darkborderc bg-bgcolor/40 p-3"${hasValue ? html` open` : EMPTY}><summary class="cursor-pointer select-none text-xs font-semibold text-textcolor flex items-center justify-between gap-2"><span>고급 설정 — 추가 요청 파라미터 / 헤더 (OpenRouter Fallback 등)</span>${parsedCount > 0 ? html`<span class="rounded bg-blue-900/40 px-2 py-0.5 text-[11px] font-normal text-blue-300">${parsedCount}개 항목 적용 중</span>` : html`<span class="text-[11px] font-normal text-textcolor2">선택 사항</span>`}</summary><div class="mt-3 flex flex-col gap-2"><textarea rows="5" placeholder="한 줄에 하나씩 입력 (예시)&#10;route=fallback&#10;models=json::[&quot;anthropic/claude-sonnet-4&quot;,&quot;openai/gpt-4o&quot;]&#10;provider=json::{&quot;order&quot;:[&quot;Anthropic&quot;,&quot;Google&quot;],&quot;allow_fallbacks&quot;:true}&#10;header::X-Title=RisuServer" class="w-full rounded-lg border border-darkborderc bg-bgcolor px-3 py-2 text-xs font-mono text-textcolor focus:border-selected focus:outline-none resize-y"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'additionalParams' }, value: 'self' })}>${model.additionalParams ?? ''}</textarea><div class="rounded bg-bgcolor/80 px-2.5 py-2 text-[11px] text-textcolor2 leading-relaxed"><div><strong>지원 문법</strong> (요청 직전 본문·헤더에 최종 반영, <code>#</code>으로 시작하면 주석):</div><div class="font-mono mt-1">• 일반/중첩 값: <code>route=fallback</code>, <code>provider.allow_fallbacks=true</code></div><div class="font-mono">• JSON 객체·배열: <code>models=json::["모델A","모델B"]</code>, <code>provider=json::{"order":["Anthropic"]}</code></div><div class="font-mono">• 커스텀 헤더: <code>header::HTTP-Referer=https://...</code>, <code>header::X-Title=MyApp</code></div><div class="font-mono">• 필드·헤더 제거: <code>temperature={{none}}</code></div></div></div></details>`
+}
+
 function renderEditor(
     model: UnifiedModel,
     pool: ApiKeyPoolEntry[],
@@ -61,7 +186,7 @@ function renderEditor(
         : EMPTY
 
     const textExtra = model.kind === 'text'
-        ? html`<div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">최대 컨텍스트 (비우면 프리셋값)</span><input type="number" min="0" value="${model.maxContext ?? ''}" placeholder="예: 128000" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'maxContext' }, value: 'self' })} /></label><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">최대 응답 토큰 (비우면 프리셋값)</span><input type="number" min="0" value="${model.maxResponse ?? ''}" placeholder="예: 4096" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'maxResponse' }, value: 'self' })} /></label><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">Temperature (0~2, 비우면 프리셋값)</span><input type="number" step="0.05" min="0" max="2" value="${model.temperature ?? ''}" placeholder="예: 0.8" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'temperature' }, value: 'self' })} /></label></div><label class="inline-flex items-center gap-2 text-sm text-textcolor cursor-pointer select-none"><input type="checkbox"${model.useStreaming !== false ? html` checked` : EMPTY}${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'useStreaming' }, value: 'checked' })} /><span>스트리밍 사용</span></label>`
+        ? html`<div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">최대 컨텍스트 (비우면 프리셋값)</span><input type="number" min="0" value="${model.maxContext ?? ''}" placeholder="예: 128000" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'maxContext' }, value: 'self' })} /></label><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">최대 응답 토큰 (비우면 프리셋값)</span><input type="number" min="0" value="${model.maxResponse ?? ''}" placeholder="예: 4096" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'maxResponse' }, value: 'self' })} /></label><label class="flex flex-col gap-1"><span class="text-xs text-textcolor2">Temperature (0~2, 비우면 프리셋값)</span><input type="number" step="0.05" min="0" max="2" value="${model.temperature ?? ''}" placeholder="예: 0.8" class="rounded-lg border border-darkborderc bg-bgcolor px-3 py-1.5 text-sm text-textcolor focus:border-selected focus:outline-none"${act({ name: A.setField, event: 'input', args: { id: model.id, field: 'temperature' }, value: 'self' })} /></label></div><label class="inline-flex items-center gap-2 text-sm text-textcolor cursor-pointer select-none"><input type="checkbox"${model.useStreaming !== false ? html` checked` : EMPTY}${act({ name: A.setField, event: 'change', args: { id: model.id, field: 'useStreaming' }, value: 'checked' })} /><span>스트리밍 사용</span></label>${renderReasoningSection(model)}${renderFlagsSection(model)}${renderAdvancedParamsSection(model)}`
         : EMPTY
 
     const imageExtra = model.kind === 'image' && model.format === 'openai-images'
@@ -137,7 +262,10 @@ export const UnifiedModelSettings: Component = async (_props, ctx: ViewContext) 
                 const spec = getUnifiedFormatSpec(m.format)
                 const resolved = resolveUnifiedModelUrl(m)
                 const linkedKey = m.apiKeyRef ? pool.find((k) => k.id === m.apiKeyRef) : undefined
-                return html`<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-darkborderc bg-darkbg px-4 py-3"><div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><span class="font-semibold text-sm text-textcolor truncate">${m.name}</span><span class="rounded bg-bgcolor px-2 py-0.5 text-[11px] text-textcolor2">${spec.label}</span>${linkedKey ? html`<span class="rounded bg-green-900/30 px-1.5 py-0.5 text-[10px] text-green-300">키: ${linkedKey.name}</span>` : EMPTY}${m.useFullUrl ? html`<span class="rounded bg-amber-900/40 px-1.5 py-0.5 text-[10px] text-amber-300">전체주소</span>` : EMPTY}</div><div class="text-xs font-mono text-textcolor2 truncate mt-0.5">${m.model || '(모델명 미입력)'} · ${resolved}</div></div><div class="flex items-center gap-1.5"><button type="button" class="rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1 text-xs text-textcolor hover:border-selected"${act({ name: A.editModel, args: { id: m.id } })}>편집</button><button type="button" class="rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1 text-xs text-textcolor2 hover:text-textcolor"${act({ name: A.duplicateModel, args: { id: m.id } })}>복제</button><button type="button" class="rounded-lg border border-red-500/40 bg-bgcolor px-2.5 py-1 text-xs text-red-400 hover:border-red-400"${act({ name: A.removeModel, args: { id: m.id } })}>삭제</button></div></div>`
+                const reasoningBadge = reasoningSummaryBadge(m)
+                const extraCount = parseUnifiedAdditionalParams(m.additionalParams).length
+                const customFlagBadge = hasCustomFlags(m)
+                return html`<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-darkborderc bg-darkbg px-4 py-3"><div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><span class="font-semibold text-sm text-textcolor truncate">${m.name}</span><span class="rounded bg-bgcolor px-2 py-0.5 text-[11px] text-textcolor2">${spec.label}</span>${linkedKey ? html`<span class="rounded bg-green-900/30 px-1.5 py-0.5 text-[10px] text-green-300">키: ${linkedKey.name}</span>` : EMPTY}${reasoningBadge ? html`<span class="rounded bg-purple-900/40 px-1.5 py-0.5 text-[10px] text-purple-300">${reasoningBadge}</span>` : EMPTY}${customFlagBadge ? html`<span class="rounded bg-teal-900/40 px-1.5 py-0.5 text-[10px] text-teal-300">플래그</span>` : EMPTY}${extraCount > 0 ? html`<span class="rounded bg-blue-900/40 px-1.5 py-0.5 text-[10px] text-blue-300">고급설정 ${extraCount}</span>` : EMPTY}${m.useFullUrl ? html`<span class="rounded bg-amber-900/40 px-1.5 py-0.5 text-[10px] text-amber-300">전체주소</span>` : EMPTY}</div><div class="text-xs font-mono text-textcolor2 truncate mt-0.5">${m.model || '(모델명 미입력)'} · ${resolved}</div></div><div class="flex items-center gap-1.5"><button type="button" class="rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1 text-xs text-textcolor hover:border-selected"${act({ name: A.editModel, args: { id: m.id } })}>편집</button><button type="button" class="rounded-lg border border-darkborderc bg-bgcolor px-2.5 py-1 text-xs text-textcolor2 hover:text-textcolor"${act({ name: A.duplicateModel, args: { id: m.id } })}>복제</button><button type="button" class="rounded-lg border border-red-500/40 bg-bgcolor px-2.5 py-1 text-xs text-red-400 hover:border-red-400"${act({ name: A.removeModel, args: { id: m.id } })}>삭제</button></div></div>`
             })}</div>`
         }
 

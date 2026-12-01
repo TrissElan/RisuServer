@@ -1,12 +1,23 @@
 // 설정 > 통합 모델 관리(Text / 이미지 생성 / TTS / 임베딩) 동작.
 // 근거: AGENTS.md (통합 모델 프리셋 기본 방식) 및 reference-pocketrisu/src/lib/Setting/Pages/Model/ModelPresetSettings.svelte
 import type { Database } from '../../../../domain/database'
+import type { LLMFlags } from '../../../../domain/llm'
 import {
+    UNIFIED_MODEL_FLAG_DEFS,
     createEmptyUnifiedModel,
+    defaultFlagsForTextFormat,
     getUnifiedFormatSpec,
     isValidFormatForKind,
+    resolveUnifiedModelFlags,
 } from '../../../../domain/unifiedModel'
-import type { ApiKeyPoolEntry, UnifiedModel, UnifiedModelKind, UnifiedModelSlots } from '../../../../domain/unifiedModel'
+import type {
+    ApiKeyPoolEntry,
+    UnifiedModel,
+    UnifiedModelKind,
+    UnifiedModelSlots,
+    UnifiedReasoningEffort,
+    UnifiedThinkingMode,
+} from '../../../../domain/unifiedModel'
 import type { IdGenerator } from '../../../../ports/id'
 import { safeStructuredClone } from '../../../../shared/clone'
 import { ActionInputError } from '../../../session/actions'
@@ -26,6 +37,7 @@ export const UNIFIED_MODEL_ACTION = {
     removeModel: `${UNIFIED_MODEL_SETTINGS}#removeModel`,
     setSlot: `${UNIFIED_MODEL_SETTINGS}#setSlot`,
     setField: `${UNIFIED_MODEL_SETTINGS}#setField`,
+    toggleFlag: `${UNIFIED_MODEL_SETTINGS}#toggleFlag`,
     clearApiKey: `${UNIFIED_MODEL_SETTINGS}#clearApiKey`,
     addPoolKey: `${UNIFIED_MODEL_SETTINGS}#addPoolKey`,
     setPoolKeyName: `${UNIFIED_MODEL_SETTINGS}#setPoolKeyName`,
@@ -42,8 +54,11 @@ const VALID_SLOTS: readonly (keyof UnifiedModelSlots)[] = ['textMain', 'textSub'
 const VALID_FIELDS = [
     'name', 'format', 'baseUrl', 'useFullUrl', 'apiKeyRef', 'apiKey', 'model',
     'maxContext', 'maxResponse', 'temperature', 'useStreaming',
+    'thinkingMode', 'reasoningEffort', 'thinkingBudget',
     'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
 ] as const
+const VALID_THINKING_MODES: readonly UnifiedThinkingMode[] = ['off', 'budget', 'adaptive', 'level']
+const VALID_REASONING_EFFORTS: readonly UnifiedReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 type EditableField = (typeof VALID_FIELDS)[number]
 
 export interface UnifiedModelTestResult {
@@ -290,11 +305,27 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                     if (!isValidFormatForKind(model.kind, nextFormat)) {
                         throw new ActionInputError('해당 분류에서 쓸 수 없는 포맷이다')
                     }
-                    const prevSpec = getUnifiedFormatSpec(model.format)
+                    const prevFormat = model.format
+                    const prevSpec = getUnifiedFormatSpec(prevFormat)
                     const nextSpec = getUnifiedFormatSpec(nextFormat)
                     model.format = nextFormat
                     if (!model.useFullUrl && (!model.baseUrl.trim() || model.baseUrl.trim() === prevSpec.defaultBaseUrl)) {
                         model.baseUrl = nextSpec.defaultBaseUrl
+                    }
+                    const bothOpenAI = (prevFormat === 'openai-chat' || prevFormat === 'openai-responses')
+                        && (nextFormat === 'openai-chat' || nextFormat === 'openai-responses')
+                    if (!bothOpenAI) {
+                        model.thinkingMode = undefined
+                        model.reasoningEffort = undefined
+                        model.thinkingBudget = undefined
+                    }
+                    if (model.kind === 'text') {
+                        const prevDefault = defaultFlagsForTextFormat(prevFormat).slice().sort((a, b) => a - b)
+                        const curFlags = resolveUnifiedModelFlags({ format: prevFormat, flags: model.flags }).slice().sort((a, b) => a - b)
+                        const isDefault = prevDefault.length === curFlags.length && prevDefault.every((v, i) => v === curFlags[i])
+                        if (isDefault) {
+                            model.flags = defaultFlagsForTextFormat(nextFormat)
+                        }
                     }
                     break
                 }
@@ -329,6 +360,33 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'useStreaming':
                     model.useStreaming = parseBoolean(input)
                     break
+                case 'thinkingMode': {
+                    const rawMode = parseText(input).trim()
+                    if (rawMode === '') {
+                        model.thinkingMode = undefined
+                    } else if ((VALID_THINKING_MODES as readonly string[]).includes(rawMode)) {
+                        model.thinkingMode = rawMode as UnifiedThinkingMode
+                    } else {
+                        throw new ActionInputError('추론 방식이 올바르지 않다')
+                    }
+                    break
+                }
+                case 'reasoningEffort': {
+                    const rawEffort = parseText(input).trim()
+                    if (rawEffort === '') {
+                        model.reasoningEffort = undefined
+                    } else if ((VALID_REASONING_EFFORTS as readonly string[]).includes(rawEffort)) {
+                        model.reasoningEffort = rawEffort as UnifiedReasoningEffort
+                    } else {
+                        throw new ActionInputError('추론 강도가 올바르지 않다')
+                    }
+                    break
+                }
+                case 'thinkingBudget': {
+                    const n = parseOptionalNumber(input)
+                    model.thinkingBudget = n !== undefined && n >= 0 ? Math.floor(n) : undefined
+                    break
+                }
                 case 'imageSize':
                     model.imageSize = parseText(input)
                     break
@@ -341,6 +399,32 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'additionalParams':
                     model.additionalParams = parseText(input)
                     break
+            }
+        },
+    })
+
+    registry.register<{ id: string, flag: LLMFlags }, null>({
+        name: UNIFIED_MODEL_ACTION.toggleFlag,
+        parseArgs(raw) {
+            const base = parseIdArgs(raw)
+            const flag = (raw as Record<string, unknown>).flag
+            if (typeof flag !== 'number' || !UNIFIED_MODEL_FLAG_DEFS.some((d) => d.flag === flag)) {
+                throw new ActionInputError('올바르지 않은 모델 플래그다')
+            }
+            return { ...base, flag: flag as LLMFlags }
+        },
+        parseInput: parseNone,
+        run({ args }) {
+            const db = deps.getDatabase()
+            const model = db?.unifiedModels?.find((m) => m.id === args.id)
+            if (!model) {
+                return
+            }
+            const current = resolveUnifiedModelFlags(model)
+            if (current.includes(args.flag)) {
+                model.flags = current.filter((f) => f !== args.flag)
+            } else {
+                model.flags = [...current, args.flag]
             }
         },
     })

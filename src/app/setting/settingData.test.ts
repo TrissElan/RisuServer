@@ -30,7 +30,15 @@ describe('설정 항목 데이터', () => {
             display: catalog.displaySettingsItems.length,
             language: catalog.languageSettingsItems.length,
             full: catalog.getFullSettingsData().length,
-        }).toEqual({ accessibility: 29, advanced: 70, basic: 2, sampling: 1, penalty: 3, modelSpecific: 11, allBasic: 18, chatFormat: 2, displayTheme: 11, displaySize: 10, displayOther: 32, display: 53, language: 18, full: 172 })
+        }).toEqual({ accessibility: 29, advanced: 64, basic: 2, sampling: 1, penalty: 3, modelSpecific: 11, allBasic: 18, chatFormat: 2, displayTheme: 11, displaySize: 10, displayOther: 32, display: 53, language: 18, full: 166 })
+    })
+
+    it('고급 설정에서 불필요 6개 항목은 제거하고 에셋 최대 차이·Vision Quality 는 유지한다', () => {
+        for (const id of ['adv.addPrompt', 'adv.descPrefix', 'adv.emoPrompt', 'adv.keiUrl', 'adv.presetChain', 'adv.keepSessionAlive']) {
+            expect(catalog.findItem(id), id).toBeUndefined()
+        }
+        expect(catalog.findItem('adv.assetAlloc')?.bindKey).toBe('assetMaxDifference')
+        expect(catalog.findItem('adv.visionQual')?.bindKey).toBe('gptVisionQuality')
     })
 
     it('항목 번호는 한 목록 안에서 겹치지 않는다', () => {

@@ -1,6 +1,7 @@
 // AI 요청이 쓰는 타입 모음. 함수는 두지 않는다.
 // 원본 타입 이름과 필드 이름을 그대로 둔다. 원본에서 이름이 겹친 ToolCall 하나만 OpenAIToolCall 로 바꾼다(아래 참고).
 import type { OpenAIChat, MultiModal } from '../../../domain/chat'
+import type { UnifiedReasoningEffort, UnifiedThinkingMode } from '../../../domain/unifiedModel'
 import type { LLMModel } from '../catalog/types'
 import type { LLMParameter } from '../params/shared'
 import type { ModelModeExtended, requestDataArgument } from '../../contracts/llmRequest'
@@ -37,6 +38,13 @@ export interface RequestDataArgumentExtended extends requestDataArgument{
     key?:string
     additionalOutput?:string
     saveSignatures?:boolean
+    // 통합 모델 프리셋(db.unifiedModels) 전용 추론 강도 및 추가 요청 파라미터
+    unifiedReasoning?: {
+        thinkingMode?: UnifiedThinkingMode
+        reasoningEffort?: UnifiedReasoningEffort
+        thinkingBudget?: number
+    }
+    unifiedAdditionalParams?: [string, string][]
 }
 
 // 원본: reference/src/ts/process/request/request.ts:95

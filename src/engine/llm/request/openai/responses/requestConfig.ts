@@ -142,6 +142,13 @@ export async function buildResponsesBody(deps: OpenAIRequestDeps, arg: OpenAIArg
         body.reasoning ??= {}
         body.reasoning.summary ??= 'auto'
     }
+    if (arg.unifiedReasoning?.reasoningEffort) {
+        body.reasoning ??= {}
+        body.reasoning.effort = arg.unifiedReasoning.reasoningEffort
+        if (arg.unifiedReasoning.reasoningEffort !== 'none') {
+            body.reasoning.summary ??= 'auto'
+        }
+    }
     if (arg.aiModel === 'ollama-cloud') {
         delete body.store
     }

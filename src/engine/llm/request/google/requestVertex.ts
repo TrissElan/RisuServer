@@ -101,7 +101,21 @@ export function createRequestGoogleCloudVertex(deps: GoogleRequestDeps) {
             }
         }
 
-        if(arg.modelInfo.flags.includes(LLMFlags.geminiThinking)){
+        if (arg.unifiedReasoning) {
+            const ur = arg.unifiedReasoning
+            if (ur.thinkingMode === 'budget' && ur.thinkingBudget !== undefined && ur.thinkingBudget >= 0) {
+                body.generation_config.thinkingConfig = ur.thinkingBudget > 0
+                    ? { thinkingBudget: ur.thinkingBudget, includeThoughts: true }
+                    : { thinkingBudget: 0 }
+            }
+            else if (ur.thinkingMode === 'level' && ur.reasoningEffort) {
+                body.generation_config.thinkingConfig = {
+                    thinkingLevel: ur.reasoningEffort,
+                    includeThoughts: true,
+                }
+            }
+        }
+        else if(arg.modelInfo.flags.includes(LLMFlags.geminiThinking)){
             const generationConfig = body.generation_config
 
             // 2.5's flat thinkingBudget is wrapped into thinkingConfig here.
@@ -221,7 +235,10 @@ export function createRequestGoogleCloudVertex(deps: GoogleRequestDeps) {
             body.tools = undefined
         }
 
-        body = applyAdditionalParameters(body, headers, getAdditionalParameters(db, arg.aiModel))
+        const additionalParams = arg.unifiedAdditionalParams !== undefined
+            ? arg.unifiedAdditionalParams
+            : getAdditionalParameters(db, arg.aiModel)
+        body = applyAdditionalParameters(body, headers, additionalParams)
 
         if(arg.previewBody){
             return {

@@ -32,6 +32,7 @@ import type { BotSettingsActionDeps, BotSettingsHandle } from './Pages/Bot'
 import { registerDisplayPageActions } from './Pages/Display'
 import type { DisplayActionDeps } from './Pages/Display'
 import { registerLanguagePageActions } from './Pages/Language'
+import { registerLongTermMemoryActions } from './Pages/LongTermMemoryActions'
 import { registerMiscPageActions } from './Pages/Misc'
 import { registerModulePageActions } from './Pages/Module'
 import type { ModulePageActionDeps } from './Pages/Module'
@@ -112,7 +113,7 @@ export function registerSettingActions(registry: ActionRegistry, deps: SettingAc
     }
 
     // 바로 아래: Settings 와 Wrappers
-    registerSettingsActions(registry, { logger })
+    registerSettingsActions(registry, { logger, getDatabase })
     // 설정 항목 목록의 언어 표별 캐시는 여기서 하나 만들어 Wrapper 동작과 화면(Display) 동작이 함께 쓴다(AGENTS.md 규칙: 원본의 모듈 전역 캐시는 만드는 함수가 돌려주는 객체 안에).
     const catalogs = createSettingCatalogs()
     const wrapperDeps = { logger, getDatabase, getLanguage, getModelInfo: deps.getModelInfo, getEnv: deps.getEnv, catalogs }
@@ -143,6 +144,7 @@ export function registerSettingActions(registry: ActionRegistry, deps: SettingAc
     registerMiscPageActions(registry, { logger, getDatabase, getLanguage, getEnv: deps.getEnv })
     registerModulePageActions(registry, { logger, getDatabase, getLanguage, ids: deps.ids, getEnv: deps.getEnv, saveAsset: deps.assets.saveAsset, ...deps.module })
     registerUnifiedModelActions(registry, { getDatabase, ids: deps.ids, testUnifiedModel: deps.testUnifiedModel })
+    registerLongTermMemoryActions(registry, { getDatabase })
     const plugin = registerPluginSettingsActions(registry, { logger, getDatabase, getLanguage, getEnv: deps.getEnv, plugins: deps.plugins, hotReloadSignal: deps.hotReloadSignal })
 
     return {

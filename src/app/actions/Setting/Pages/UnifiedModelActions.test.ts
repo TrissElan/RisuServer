@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LLMFlags } from '../../../../domain/llm'
 import { createActionRegistry } from '../../../session/actions'
 import { createTestSession } from '../../../session/session.testkit'
 import {
@@ -106,5 +107,53 @@ describe('UnifiedModelActions', () => {
         await removePromise
         expect(t.db.apiKeyPool).toHaveLength(0)
         expect(t.db.unifiedModels![0].apiKeyRef).toBe('')
+    })
+
+    it('추론 강도·고급 파라미터를 저장하고 이종 포맷 전환 시 추론 필드를 초기화한다', async () => {
+        const { t, run } = setup()
+        await run(A.addModel)
+        await run(A.setField, { id: 'um-1', field: 'reasoningEffort' }, 'high')
+        await run(A.setField, { id: 'um-1', field: 'additionalParams' }, 'route=fallback\nprovider.allow_fallbacks=true')
+        expect(t.db.unifiedModels![0].reasoningEffort).toBe('high')
+        expect(t.db.unifiedModels![0].additionalParams).toBe('route=fallback\nprovider.allow_fallbacks=true')
+
+        // OpenAI Chat -> OpenAI Responses 전환은 reasoningEffort 유지
+        await run(A.setField, { id: 'um-1', field: 'format' }, 'openai-responses')
+        expect(t.db.unifiedModels![0].reasoningEffort).toBe('high')
+
+        // Anthropic 전환 시 초기화 후 예산·적응형 설정
+        await run(A.setField, { id: 'um-1', field: 'format' }, 'anthropic')
+        expect(t.db.unifiedModels![0].reasoningEffort).toBeUndefined()
+        await run(A.setField, { id: 'um-1', field: 'thinkingMode' }, 'budget')
+        await run(A.setField, { id: 'um-1', field: 'thinkingBudget' }, '4096')
+        expect(t.db.unifiedModels![0].thinkingMode).toBe('budget')
+        expect(t.db.unifiedModels![0].thinkingBudget).toBe(4096)
+
+        // Gemini 전환 시 초기화 후 레벨 설정
+        await run(A.setField, { id: 'um-1', field: 'format' }, 'gemini')
+        expect(t.db.unifiedModels![0].thinkingMode).toBeUndefined()
+        expect(t.db.unifiedModels![0].thinkingBudget).toBeUndefined()
+        await run(A.setField, { id: 'um-1', field: 'thinkingMode' }, 'level')
+        await run(A.setField, { id: 'um-1', field: 'reasoningEffort' }, 'medium')
+        expect(t.db.unifiedModels![0].thinkingMode).toBe('level')
+        expect(t.db.unifiedModels![0].reasoningEffort).toBe('medium')
+    })
+
+    it('모델별 플래그(toggleFlag)를 켜고 끌 수 있으며 커스텀 플래그는 포맷 변경 시에도 유지된다', async () => {
+        const { t, run } = setup()
+        await run(A.addModel)
+        expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.hasFullSystemPrompt)
+
+        await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.mustStartWithUserInput })
+        await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.requiresAlternateRole })
+        expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.mustStartWithUserInput)
+        expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.requiresAlternateRole)
+
+        await run(A.toggleFlag, { id: 'um-1', flag: LLMFlags.hasFullSystemPrompt })
+        expect(t.db.unifiedModels![0].flags).not.toContain(LLMFlags.hasFullSystemPrompt)
+
+        // 커스텀 플래그가 있으므로 포맷을 바꿔도 유지된다
+        await run(A.setField, { id: 'um-1', field: 'format' }, 'anthropic')
+        expect(t.db.unifiedModels![0].flags).toContain(LLMFlags.mustStartWithUserInput)
     })
 })

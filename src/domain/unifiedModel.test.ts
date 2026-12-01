@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
     createEmptyUnifiedModel,
     maskApiKey,
+    parseUnifiedAdditionalParams,
     resolveUnifiedModelApiKey,
     resolveUnifiedModelUrl,
     resolveUnifiedSlotModel,
@@ -94,5 +95,25 @@ describe('resolveUnifiedTextModel / resolveUnifiedSlotModel', () => {
         expect(maskApiKey('sk-pool-secret-1234')).toBe('••••1234')
         expect(maskApiKey('short')).toBe('••••')
         expect(maskApiKey('')).toBe('미설정')
+    })
+
+    it('고급 설정(additionalParams) 문자열을 주석·빈 줄 제외하고 key=value 쌍으로 파싱한다', () => {
+        const raw = [
+            '# OpenRouter fallback 설정',
+            'route = fallback',
+            'models=json::["anthropic/claude-sonnet-4","openai/gpt-4o"]',
+            '// 공급자 우선순위',
+            'provider=json::{"order":["Anthropic","Google"],"allow_fallbacks":true}',
+            'header::X-Title=RisuServer',
+            'invalid-line-without-equals',
+            '',
+        ].join('\n')
+        expect(parseUnifiedAdditionalParams(raw)).toEqual([
+            ['route', 'fallback'],
+            ['models', 'json::["anthropic/claude-sonnet-4","openai/gpt-4o"]'],
+            ['provider', 'json::{"order":["Anthropic","Google"],"allow_fallbacks":true}'],
+            ['header::X-Title', 'RisuServer'],
+        ])
+        expect(parseUnifiedAdditionalParams('')).toEqual([])
     })
 })

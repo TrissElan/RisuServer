@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LLMFormat } from '../../../../domain/llm'
+import { LLMFlags, LLMFormat } from '../../../../domain/llm'
 import type { UnifiedModel } from '../../../../domain/unifiedModel'
+import { createRequestClaude } from '../anthropic/requestClaude'
+import { makeDeps as makeAnthropicDeps } from '../anthropic/anthropic.testkit'
+import { createRequestGoogleCloudVertex } from '../google/requestVertex'
+import { makeDeps as makeGoogleDeps } from '../google/google.testkit'
+import { createOpenAIRequests } from '../openai'
+import { makeDeps as makeOpenAIDeps } from '../openai/openai.testkit'
 import type { RequestDeps } from '../deps'
 import type { RequestDataArgumentExtended } from '../types'
 import { createRequestChatDataMain } from './chatDataMain'
@@ -113,5 +119,194 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
         await run({ formated: [{ role: 'user', content: 'hi' }], bias: {} }, 'model')
         expect(calls[0].provider).toBe('anthropic')
         expect(calls[0].arg.key).toBe('sk-from-pool')
+    })
+
+    it('4개 포맷별 추론 강도와 OpenRouter fallback 고급 설정이 실제 요청 본문·헤더에 반영된다', async () => {
+        const oaiKit = makeOpenAIDeps()
+        const oaiReqs = createOpenAIRequests(oaiKit.deps)
+        const antKit = makeAnthropicDeps()
+        const gemKit = makeGoogleDeps()
+
+        const runWithRealProviders = async (model: UnifiedModel) => {
+            const deps = {
+                getSettings: () => ({
+                    ...oaiKit.db,
+                    aiModel: 'gpt4o',
+                    subModel: 'gpt4o',
+                    seperateModelsForAxModels: false,
+                    seperateModels: { memory: '', emotion: '', translate: '', otherAx: '' },
+                    maxResponse: 500,
+                    temperature: 80,
+                    useStreaming: false,
+                    genTime: 1,
+                    extractJson: '',
+                    customProxyRequestModel: '',
+                    customAPIFormat: LLMFormat.OpenAICompatible,
+                    forceReplaceUrl: '',
+                    proxyKey: '',
+                    customModels: [],
+                    systemContentReplacement: '',
+                    systemRoleReplacement: 'user',
+                    unifiedModels: [model],
+                    unifiedModelSlots: { textMain: model.id },
+                }),
+                selection: {
+                    getCurrentCharacter: () => ({ name: 'Alice' }),
+                    getCurrentChat: () => ({ message: [], note: '', name: 'c1', localLore: [] }),
+                },
+                getModelInfo: () => ({ id: 'gpt4o', name: 'GPT-4o', internalID: 'gpt-4o', format: LLMFormat.OpenAICompatible, flags: [], parameters: [] }),
+                providers: {
+                    requestOpenAI: oaiReqs.requestOpenAI,
+                    requestOpenAIResponseAPI: oaiReqs.requestOpenAIResponseAPI,
+                    requestClaude: createRequestClaude(antKit.deps),
+                    requestGoogleCloudVertex: createRequestGoogleCloudVertex(gemKit.deps),
+                    requestOpenAILegacyInstruct: vi.fn(),
+                },
+                messages: { unknownModel: 'unknown' },
+            } as unknown as RequestDeps
+
+            const run = createRequestChatDataMain(deps)
+            const res = await run({
+                formated: [{ role: 'user', content: 'hello' }],
+                bias: {},
+                useStreaming: false,
+                previewBody: true,
+            }, 'model')
+            expect(res.type).toBe('success')
+            return JSON.parse(String(res.result)) as { url: string, body: any, headers: Record<string, string> }
+        }
+
+        // 1) OpenAI Chat + OpenRouter fallback 고급 설정
+        const oaiRes = await runWithRealProviders({
+            id: 'm-oai',
+            name: 'OpenRouter',
+            kind: 'text',
+            format: 'openai-chat',
+            baseUrl: 'https://openrouter.ai/api/v1',
+            apiKey: 'sk-or-1',
+            model: 'anthropic/claude-sonnet-4',
+            reasoningEffort: 'high',
+            additionalParams: [
+                'route=fallback',
+                'models=json::["anthropic/claude-sonnet-4","openai/gpt-4o"]',
+                'provider=json::{"order":["Anthropic","Google"],"allow_fallbacks":true}',
+                'header::X-Title=RisuServer',
+            ].join('\n'),
+        })
+        expect(oaiRes.body.reasoning_effort).toBe('high')
+        expect(oaiRes.body.route).toBe('fallback')
+        expect(oaiRes.body.models).toEqual(['anthropic/claude-sonnet-4', 'openai/gpt-4o'])
+        expect(oaiRes.body.provider).toEqual({ order: ['Anthropic', 'Google'], allow_fallbacks: true })
+        expect(oaiRes.headers['X-Title']).toBe('RisuServer')
+
+        // 2) OpenAI Responses API
+        const respRes = await runWithRealProviders({
+            id: 'm-resp',
+            name: 'GPT-5',
+            kind: 'text',
+            format: 'openai-responses',
+            baseUrl: 'https://api.openai.com/v1',
+            apiKey: 'sk-1',
+            model: 'gpt-5',
+            reasoningEffort: 'medium',
+            additionalParams: 'service_tier=flex',
+        })
+        expect(respRes.body.reasoning).toEqual({ effort: 'medium', summary: 'auto' })
+        expect(respRes.body.service_tier).toBe('flex')
+
+        // 3) Anthropic budget & adaptive
+        const claudeBudget = await runWithRealProviders({
+            id: 'm-ant-1',
+            name: 'Claude Budget',
+            kind: 'text',
+            format: 'anthropic',
+            baseUrl: 'https://api.anthropic.com/v1',
+            apiKey: 'sk-ant',
+            model: 'claude-sonnet-4-5',
+            thinkingMode: 'budget',
+            thinkingBudget: 4096,
+            additionalParams: 'temperature=1',
+        })
+        expect(claudeBudget.body.thinking).toEqual({ type: 'enabled', budget_tokens: 4096, display: 'summarized' })
+        expect(claudeBudget.body.temperature).toBe(1)
+
+        const claudeAdaptive = await runWithRealProviders({
+            id: 'm-ant-2',
+            name: 'Claude Adaptive',
+            kind: 'text',
+            format: 'anthropic',
+            baseUrl: 'https://api.anthropic.com/v1',
+            apiKey: 'sk-ant',
+            model: 'claude-opus-4-6',
+            thinkingMode: 'adaptive',
+            reasoningEffort: 'xhigh',
+        })
+        expect(claudeAdaptive.body.thinking).toEqual({ type: 'adaptive', display: 'summarized' })
+        expect(claudeAdaptive.body.output_config).toEqual({ effort: 'xhigh' })
+
+        // 4) Gemini budget & level
+        const gemBudget = await runWithRealProviders({
+            id: 'm-gem-1',
+            name: 'Gemini 2.5',
+            kind: 'text',
+            format: 'gemini',
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+            apiKey: 'g-key',
+            model: 'gemini-2.5-pro',
+            thinkingMode: 'budget',
+            thinkingBudget: 8192,
+        })
+        expect(gemBudget.body.generation_config.thinkingConfig).toEqual({ thinkingBudget: 8192, includeThoughts: true })
+
+        const gemLevel = await runWithRealProviders({
+            id: 'm-gem-2',
+            name: 'Gemini 3',
+            kind: 'text',
+            format: 'gemini',
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+            apiKey: 'g-key',
+            model: 'gemini-3-pro',
+            thinkingMode: 'level',
+            reasoningEffort: 'high',
+            additionalParams: 'header::X-Custom=yes',
+        })
+        expect(gemLevel.body.generation_config.thinkingConfig).toEqual({ thinkingLevel: 'high', includeThoughts: true })
+        expect(gemLevel.headers['X-Custom']).toBe('yes')
+    })
+
+    it('모델별 Flag(Gemma/Qwen용 mustStartWithUserInput·requiresAlternateRole 등)가 reformater 에 즉시 반영된다', async () => {
+        const models: UnifiedModel[] = [
+            {
+                id: 'gemma-1',
+                name: 'Gemma 3',
+                kind: 'text',
+                format: 'openai-chat',
+                baseUrl: 'https://openrouter.ai/api/v1',
+                apiKey: 'k1',
+                model: 'google/gemma-3-27b-it',
+                flags: [
+                    LLMFlags.hasFirstSystemPrompt,
+                    LLMFlags.requiresAlternateRole,
+                    LLMFlags.mustStartWithUserInput,
+                    LLMFlags.hasStreaming,
+                ],
+            },
+        ]
+        const { run, calls } = makeDeps(models, { textMain: 'gemma-1' })
+        await run({
+            formated: [
+                { role: 'system', content: 'SYS-1' },
+                { role: 'assistant', content: 'A1' },
+                { role: 'assistant', content: 'A2' },
+                { role: 'system', content: 'MID-SYS' },
+            ],
+            bias: {},
+        }, 'model')
+
+        // reformater 결과: 첫 system 유지 → assistant 시작 전에 빈 user 삽입 → 연속 assistant 병합 → 중간 system 은 user 로 치환
+        expect(calls[0].arg.formated.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+        expect(calls[0].arg.formated[0].content).toBe('SYS-1')
+        expect(calls[0].arg.formated[2].content).toBe('A1\nA2')
+        expect(calls[0].arg.formated[3].content).toBe('system: MID-SYS')
     })
 })

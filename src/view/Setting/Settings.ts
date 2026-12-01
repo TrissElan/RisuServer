@@ -75,12 +75,12 @@ export const Settings: Component<SettingsProps> = async (props, ctx) => {
             const pluginMenus = lite ? [] : await Promise.all(menus.map(async (menu, i) => html`<button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"${act({ name: SETTINGS_ACTION.pluginMenu, args: { index: i, id: menu.id } })}>${await pluginIcon(menu, c)}<span>${menu.name}</span></button>`))
             const showLegacy = db?.showLegacyModelSettings === true
             menuList = html`<div${classAttr('flex h-full flex-col p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0', { 'w-full': full, 'bg-darkbg': !mobileGui, 'bg-bgcolor': mobileGui })}>${
-                when(!lite, () => html`${menuButton(index, 16, [16], 'SlidersHorizontalIcon', '모델 관리')}${menuButton(index, 13, [13], 'FileTextIcon', '프롬프트 프리셋')}${
+                when(!lite, () => html`${menuButton(index, 16, [16], 'SlidersHorizontalIcon', '모델 관리')}${menuButton(index, 13, [13], 'FileTextIcon', '프롬프트 프리셋')}${menuButton(index, 18, [18], 'Brain', '장기기억')}${
                     when(showLegacy, () => html`${menuButton(index, 1, [1], 'BotIcon', `${language.chatBot} (기존)`)}${menuButton(index, 2, [2], 'Sailboat', `${language.otherBots} (기존)`)}`)
                 }${menuButton(index, 12, [12], 'ContactIcon', language.persona)}${menuButton(index, 3, [3], 'MonitorIcon', language.display)}`)
             }${menuButton(index, 10, [10], 'LanguagesIcon', language.language)}${
                 when(!lite, () => html`${menuButton(index, 11, [11], 'AccessibilityIcon', language.accessibility)}${menuButton(index, 14, [14], 'PackageIcon', language.modules)}${menuButton(index, 4, [4], 'CodeIcon', language.plugin)}`)
-            }${menuButton(index, 0, [0], 'UserIcon', html`${language.account} &amp; ${language.files}`)}${
+            }${
                 when(!lite, () => html`${menuButton(index, 6, [6], 'ActivityIcon', language.advancedSettings)}${pluginMenus}${
                     when(db?.enableRisuaiProTools, () => html`<button${classAttr('flex gap-2 items-center hover:text-textcolor', { 'text-textcolor': index === 17, 'text-textcolor2': index !== 17 })}${act({ name: SETTINGS_ACTION.openEasyPanel })}><svg width="24" height="24"><defs><linearGradient id="grad1" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" style="stop-color:#587bff"></stop><stop offset="100%" style="stop-color:#00a1ad"></stop></linearGradient></defs>${icon('SparkleIcon', { color: 'url(#grad1)' })}</svg><span>${language.easyPanel}</span></button>`)
                 }`)

@@ -35,7 +35,11 @@ export function createRequestOpenAIResponseAPI(deps: OpenAIRequestDeps) {
         const { requestURL, risuIdentify } = getResponsesRequestURL(deps, arg)
         const headers = buildResponsesHeaders(deps, arg, risuIdentify)
 
-        if (aiModel === 'reverse_proxy' || aiModel?.startsWith('xcustom:::')) {
+        if (arg.unifiedAdditionalParams !== undefined) {
+            if (arg.unifiedAdditionalParams.length > 0) {
+                body = applyAdditionalParameters(body, headers, arg.unifiedAdditionalParams)
+            }
+        } else if (aiModel === 'reverse_proxy' || aiModel?.startsWith('xcustom:::')) {
             body = applyAdditionalParameters(body, headers, getAdditionalParameters(db, aiModel))
         }
         if (!arg.useStreaming) {
