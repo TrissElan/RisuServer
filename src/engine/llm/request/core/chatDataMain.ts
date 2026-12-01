@@ -1,0 +1,121 @@
+import { LLMFormat } from '../../../../domain/llm'
+import { safeStructuredClone } from '../../../../shared/clone'
+import type { RequestDeps } from '../deps'
+import type { ModelModeExtended, RequestDataArgumentExtended, requestDataArgument, requestDataResponse } from '../types'
+import { requestCohere } from './cohere'
+import { requestEcho } from './echo'
+import { requestHorde } from './horde'
+import { requestKobold } from './kobold'
+import { requestNovelAI } from './novelAI'
+import { requestNovelList } from './novelList'
+import { requestOoba, requestOobaLegacy } from './ooba'
+import { requestOllama } from './ollama'
+import { requestPlugin } from './plugin'
+import { reformater } from './reformater'
+import { requestWebLLM } from './webLLM'
+
+export type ChatDataMainFn = (arg:requestDataArgument, model:ModelModeExtended, abortSignal?:AbortSignal|null) => Promise<requestDataResponse>
+
+// 원본: reference/src/ts/process/request/request.ts:435-534
+export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
+    return async function requestChatDataMain(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal|null=null):Promise<requestDataResponse> {
+        const db = deps.getSettings()
+        const targ:RequestDataArgumentExtended = arg
+
+        targ.aiModel = arg.staticModel ? arg.staticModel : (model === 'model' ? db.aiModel : db.subModel)
+        targ.modelInfo = deps.getModelInfo(targ.aiModel)
+        if(db.seperateModelsForAxModels && !arg.staticModel){
+            const separateModels = db.seperateModels as Record<string, string>
+            if(separateModels[model]){
+                targ.aiModel = separateModels[model]
+                targ.modelInfo = deps.getModelInfo(targ.aiModel)
+            }
+        }
+
+        if(arg.blockPlugins && targ.modelInfo.id.startsWith('pluginmodel:::')){
+            return {
+                type: 'fail',
+                result: 'Plugin calls are blocked by the caller.'
+            }
+        }
+
+        targ.formated = safeStructuredClone(arg.formated)
+        targ.maxTokens = arg.maxTokens ??db.maxResponse
+        targ.temperature = arg.temperature ?? (db.temperature / 100)
+        targ.bias = arg.bias
+        targ.currentChar = arg.currentChar
+        targ.useStreaming = arg.forceStreaming ? true : db.useStreaming && arg.useStreaming
+        targ.continue = arg.continue ?? false
+        targ.biasString = arg.biasString ?? []
+        targ.multiGen = ((db.genTime > 1 && targ.aiModel.startsWith('gpt') && (!arg.continue)) && (!arg.noMultiGen))
+        targ.abortSignal = abortSignal ?? undefined
+        targ.mode = model
+        targ.extractJson = arg.extractJson ?? db.extractJson
+        if(targ.aiModel === 'reverse_proxy'){
+            targ.modelInfo.internalID = db.customProxyRequestModel
+            targ.modelInfo.format = db.customAPIFormat
+            targ.customURL = db.forceReplaceUrl
+            targ.key = db.proxyKey
+        }
+        if(targ.aiModel.startsWith('xcustom:::')){
+            const found = db.customModels.find(m => m.id === targ.aiModel)
+            targ.customURL = found?.url
+            targ.key = found?.key
+        }
+
+        const format = targ.modelInfo.format
+
+        targ.formated = reformater(db, targ.formated, targ.modelInfo)
+
+        switch(format){
+            case LLMFormat.OpenAICompatible:
+            case LLMFormat.Mistral:
+            case LLMFormat.NanoGPT:
+                return deps.providers.requestOpenAI(targ)
+            case LLMFormat.NanoGPTResponses:
+                return deps.providers.requestOpenAIResponseAPI(targ)
+            case LLMFormat.NanoGPTMessages:
+                return deps.providers.requestClaude(targ)
+            case LLMFormat.NanoGPTLegacy:
+                return deps.providers.requestOpenAILegacyInstruct(targ)
+            case LLMFormat.OpenAILegacyInstruct:
+                return deps.providers.requestOpenAILegacyInstruct(targ)
+            case LLMFormat.NovelAI:
+                return requestNovelAI(deps, targ)
+            case LLMFormat.OobaLegacy:
+                return requestOobaLegacy(deps, targ)
+            case LLMFormat.Plugin:
+                return requestPlugin(deps, targ)
+            case LLMFormat.Ooba:
+                return requestOoba(deps, targ)
+            case LLMFormat.VertexAIGemini:
+            case LLMFormat.GoogleCloud:
+                return deps.providers.requestGoogleCloudVertex(targ)
+            case LLMFormat.Kobold:
+                return requestKobold(deps, targ)
+            case LLMFormat.NovelList:
+                return requestNovelList(deps, targ)
+            case LLMFormat.Ollama:
+                return requestOllama(deps, targ)
+            case LLMFormat.Cohere:
+                return requestCohere(deps, targ)
+            case LLMFormat.Anthropic:
+            case LLMFormat.AnthropicLegacy:
+            case LLMFormat.AWSBedrockClaude:
+                return deps.providers.requestClaude(targ)
+            case LLMFormat.Horde:
+                return requestHorde(deps, targ)
+            case LLMFormat.WebLLM:
+                return requestWebLLM(targ)
+            case LLMFormat.OpenAIResponseAPI:
+                return deps.providers.requestOpenAIResponseAPI(targ)
+            case LLMFormat.Echo:
+                return requestEcho(deps, targ)
+        }
+
+        return {
+            type: 'fail',
+            result: (deps.messages.unknownModel)
+        }
+    }
+}

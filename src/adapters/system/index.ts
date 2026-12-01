@@ -1,0 +1,13 @@
+// src/adapters/system 의 입구. 시각, 식별자, 난수, 기록, 타이머의 Node 구현이다.
+export { createSystemClock } from './systemClock'
+export { createUuidGenerator } from './uuidGenerator'
+export { createMathRandom } from './mathRandom'
+export { createConsoleLogger } from './consoleLogger'
+export { createSystemTimers } from './timers'
+export type { SystemTimers } from './timers'
+export { createJsdomHtmlCodec } from './htmlCodec'
+export type { HtmlCodec } from './htmlCodec'
+export { createNodeExternalClients } from './externalClients'
+export type { ExternalClients } from './externalClients'
+export { createPlainFetch, createSubtleCrypto } from './plainFetch'
+export { createNamedFileStore } from './namedFileStore'

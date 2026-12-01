@@ -1,0 +1,1226 @@
+/* 이 파일은 tools/gen-component-css.mjs 가 만든다(npm run gen:css). 직접 고치지 않는다. */
+
+/* 원본: reference/src/lib/ChatScreens/ChatScreen.svelte */
+    .halfw.svelte-1udwmvz{
+        max-width: calc(50% - 5rem);
+    }
+    .halfwp.svelte-1udwmvz{
+        max-width: calc(50% - 5rem);
+    }
+    .per33.svelte-1udwmvz{
+        height: 33.333333%;
+    }
+
+/* 원본: reference/src/lib/ChatScreens/DefaultChatScreen.svelte */
+    .chat-process-stage-1.svelte-1p46akc{
+        border-top: 0.4rem solid #60a5fa;
+        border-left: 0.4rem solid #60a5fa;
+    }
+
+    .chat-process-stage-2.svelte-1p46akc{
+        border-top: 0.4rem solid #db2777;
+        border-left: 0.4rem solid #db2777;
+    }
+
+    .chat-process-stage-3.svelte-1p46akc{
+        border-top: 0.4rem solid #34d399;
+        border-left: 0.4rem solid #34d399;
+    }
+
+    .chat-process-stage-4.svelte-1p46akc{
+        border-top: 0.4rem solid #8b5cf6;
+        border-left: 0.4rem solid #8b5cf6;
+    }
+
+    .autoload.svelte-1p46akc{
+        border-top: 0.4rem solid #10b981;
+        border-left: 0.4rem solid #10b981;
+    }
+
+    @keyframes svelte-1p46akc-spin {
+        
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+/* 원본: reference/src/lib/ChatScreens/EmotionBox.svelte */
+    .h-full.svelte-oxvek7 {
+        height: 100%;
+    }
+    .bg-center.svelte-oxvek7 {
+        background-position: center;
+    }
+
+/* 원본: reference/src/lib/ChatScreens/PartialEditController.svelte */
+    .partial-edit-btn-wrapper {
+        display: none;
+    }
+
+    .partial-edit-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 8px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid rgba(0, 0, 0, 0.15);
+        border-radius: 6px;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        transition: all 0.15s ease;
+        color: #666;
+    }
+
+    .partial-edit-btn-edit:hover {
+        background: #e0f2fe;
+        border-color: #3b82f6;
+        color: #3b82f6;
+    }
+
+    .partial-edit-btn-delete:hover {
+        background: #fee2e2;
+        border-color: #ef4444;
+        color: #ef4444;
+    }
+
+    .partial-match-failed-modal.svelte-1nvfkpa {
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 12px;
+        padding: 20px;
+        width: 50vw;
+        max-width: 500px;
+        min-width: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+
+    .partial-match-failed-header.svelte-1nvfkpa {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .partial-match-failed-title.svelte-1nvfkpa {
+        font-weight: 600;
+        font-size: 16px;
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .partial-match-failed-message.svelte-1nvfkpa {
+        font-size: 14px;
+        color: var(--risu-theme-textcolor, #000);
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    .partial-delete-modal.svelte-1nvfkpa {
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 12px;
+        padding: 20px;
+        width: 50vw;
+        max-width: 1600px;
+        min-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+
+    .partial-delete-header.svelte-1nvfkpa {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .partial-delete-title.svelte-1nvfkpa {
+        font-weight: 600;
+        font-size: 16px;
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .partial-delete-message.svelte-1nvfkpa {
+        font-size: 14px;
+        color: var(--risu-theme-textcolor, #000);
+        margin: 0;
+    }
+
+    .partial-delete-preview.svelte-1nvfkpa {
+        padding: 12px;
+        background: var(--risu-theme-darkbg, #f5f5f5);
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--risu-theme-textcolor, #000);
+        max-height: 100px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .partial-delete-confirm-btn.svelte-1nvfkpa {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        background: #ef4444;
+        color: white;
+    }
+
+    .partial-delete-confirm-btn.svelte-1nvfkpa:hover {
+        background: #dc2626;
+    }
+
+    .partial-edit-overlay.svelte-1nvfkpa {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+    }
+
+    .partial-edit-modal.svelte-1nvfkpa {
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 12px;
+        padding: 20px;
+        width: 50vw;
+        max-width: 1600px;
+        min-width: 400px;
+        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+
+    .partial-edit-header.svelte-1nvfkpa {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .partial-edit-title.svelte-1nvfkpa {
+        font-weight: 600;
+        font-size: 16px;
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .partial-match-meta.svelte-1nvfkpa {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .partial-match-hint.svelte-1nvfkpa {
+        font-size: 12px;
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .partial-match-confidence.svelte-1nvfkpa {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: #10b981;
+        color: white;
+    }
+
+    .partial-match-confidence.low-confidence.svelte-1nvfkpa {
+        background: #f59e0b;
+    }
+
+    .partial-edit-textarea.svelte-1nvfkpa {
+        width: 100%;
+        min-height: 120px;
+        max-height: 50vh;
+        padding: 12px;
+        border: 1px solid var(--risu-theme-darkborderc, #ddd);
+        border-radius: 8px;
+        background: var(--risu-theme-darkbg, #f5f5f5);
+        color: var(--risu-theme-textcolor, #000);
+        font-family: inherit;
+        resize: vertical;
+        box-sizing: border-box;
+    }
+
+    .partial-edit-textarea.svelte-1nvfkpa:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+
+    .partial-edit-buttons.svelte-1nvfkpa {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+    }
+
+    .partial-edit-save-btn.svelte-1nvfkpa,
+    .partial-edit-cancel-btn.svelte-1nvfkpa {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .partial-edit-save-btn.svelte-1nvfkpa {
+        background: #3b82f6;
+        color: white;
+    }
+
+    .partial-edit-save-btn.svelte-1nvfkpa:hover {
+        background: #2563eb;
+    }
+
+    .partial-edit-cancel-btn.svelte-1nvfkpa {
+        background: #6b7280;
+        color: white;
+    }
+
+    .partial-edit-cancel-btn.svelte-1nvfkpa:hover {
+        background: #4b5563;
+    }
+
+    /* Match Selection Modal */
+    .partial-match-selection-modal.svelte-1nvfkpa {
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 12px;
+        padding: 20px;
+        width: 50vw;
+        max-width: 1200px;
+        min-width: 400px;
+        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+
+    .match-selection-header.svelte-1nvfkpa {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--risu-theme-darkborderc, #ddd);
+    }
+
+    .match-selection-title.svelte-1nvfkpa {
+        font-weight: 600;
+        font-size: 16px;
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .match-count.svelte-1nvfkpa {
+        font-size: 13px;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 12px;
+        background: var(--risu-theme-darkbg, #f5f5f5);
+        color: var(--risu-theme-textcolor, #000);
+    }
+
+    .match-list.svelte-1nvfkpa {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        overflow-y: auto;
+        max-height: calc(80vh - 160px);
+        padding: 4px;
+    }
+
+    .match-item.svelte-1nvfkpa {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 16px;
+        border: 1px solid var(--risu-theme-darkborderc, #ddd);
+        border-radius: 8px;
+        background: var(--risu-theme-darkbg, #f9f9f9);
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .match-item.svelte-1nvfkpa:hover {
+        background: var(--risu-theme-bgcolor, #fff);
+        border-color: #3b82f6;
+        box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+        transform: translateY(-1px);
+    }
+
+    .match-meta.svelte-1nvfkpa {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .match-line.svelte-1nvfkpa {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--risu-theme-textcolor, #000);
+        background: var(--risu-theme-bgcolor, #fff);
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+
+    .match-confidence.svelte-1nvfkpa {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 4px;
+        color: white;
+    }
+
+    .match-confidence.high-confidence.svelte-1nvfkpa {
+        background: #10b981;
+    }
+
+    .match-confidence.medium-confidence.svelte-1nvfkpa {
+        background: #3b82f6;
+    }
+
+    .match-confidence.low-confidence.svelte-1nvfkpa {
+        background: #f59e0b;
+    }
+
+    .match-method.svelte-1nvfkpa {
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--risu-theme-bgcolor, #fff);
+        color: var(--risu-theme-textcolor, #000);
+        font-family: monospace;
+    }
+
+    .match-context-before.svelte-1nvfkpa,
+    .match-context-after.svelte-1nvfkpa {
+        font-size: 12px;
+        color: var(--risu-theme-textcolor, #000);
+        padding: 8px 12px;
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 6px;
+        border-left: 3px solid var(--risu-theme-darkborderc, #ddd);
+        line-height: 1.5;
+        font-style: italic;
+        white-space: pre-line;
+    }
+
+    .match-text.svelte-1nvfkpa {
+        font-size: 13px;
+        color: var(--risu-theme-textcolor, #000);
+        padding: 10px 12px;
+        background: var(--risu-theme-bgcolor, #fff);
+        border-radius: 6px;
+        border-left: 3px solid #3b82f6;
+        line-height: 1.5;
+        font-weight: 500;
+        white-space: pre-line;
+    }
+
+/* 원본: reference/src/lib/ChatScreens/ResizeBox.svelte */
+    .box.svelte-1k599ny {
+        position: absolute;
+        right: 0px;
+        top: 0px;
+        border-bottom: 1px solid var(--risu-theme-borderc);
+        border-left: 1px solid var(--risu-theme-borderc);
+        width: 12rem;
+        height: 12rem;
+        z-index: 5;
+    }
+
+    .resize-handle.svelte-1k599ny {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        border-top: 1px solid var(--risu-theme-borderc);
+        border-right: 1px solid var(--risu-theme-borderc);
+        cursor: sw-resize;
+        bottom: 0;
+        left: 0;
+        z-index: 10;
+    }
+
+/* 원본: reference/src/lib/ChatScreens/Suggestion.svelte */
+    
+    .loadmove.svelte-b3z4et {
+        animation: svelte-b3z4et-spin 1s linear infinite;
+        border-radius: 50%;
+        border: 0.4rem solid rgba(0,0,0,0);
+        width: 1rem;
+        height: 1rem;
+        border-top: 0.4rem solid var(--risu-theme-textcolor);
+        border-left: 0.4rem solid var(--risu-theme-textcolor);
+    }
+
+    @keyframes svelte-b3z4et-spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+/* 원본: reference/src/lib/ChatScreens/TransitionImage.svelte */
+    .image-container.svelte-1o7pr5d {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .image-container.svelte-1o7pr5d img:where(.svelte-1o7pr5d) {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: scale-down;
+      object-position: 50% 100%;
+    }
+
+    .old-image.svelte-1o7pr5d {
+        animation: svelte-1o7pr5d-fadeOutFromNone 0.5s ease-out;
+    }
+
+    .new-image.svelte-1o7pr5d {
+        animation: svelte-1o7pr5d-fadeInFromNone 0.5s ease-out;
+    }
+    .img-waifu.svelte-1o7pr5d{
+        width: 100%; height: 90vh;
+        margin-top: 10vh;
+    }
+
+    .img-mobile.svelte-1o7pr5d{
+        width: 100%;
+        height: 100%;
+    }
+
+    .img-risu.svelte-1o7pr5d{
+        width: 100%;
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: 100%;
+    }
+
+    @keyframes svelte-1o7pr5d-fadeInFromNone {
+        0% {
+            opacity: 0;
+        }
+
+        100% {
+            opacity: 1;
+        }
+    }
+    @keyframes svelte-1o7pr5d-fadeOutFromNone {
+        0% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+        }
+    }
+
+/* 원본: reference/src/lib/Others/AlertComp.svelte */
+    .plugin-confirm-content.svelte-2ueuuc .plugin-name:where(.svelte-2ueuuc) {
+        font-size: 1.25rem;
+        font-weight: bold;
+        color: white;
+    }
+    .plugin-confirm-content.svelte-2ueuuc .warnings-list:where(.svelte-2ueuuc) {
+        list-style-type: disc;
+        list-style-position: inside;
+        margin-top: 0.5rem;
+        margin-bottom: 0.5rem;
+        padding-left: 1rem;
+        color: #f87171; /* red-400 */
+    }
+    .plugin-confirm-content.svelte-2ueuuc .warning-item:where(.svelte-2ueuuc) {
+        margin-bottom: 0.25rem;
+    }
+    .plugin-confirm-content.svelte-2ueuuc .confirm-message:where(.svelte-2ueuuc) {
+        margin-top: 1rem;
+        color: #d1d5db; /* gray-300 */
+    }
+    .break-any.svelte-2ueuuc{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+    @keyframes svelte-2ueuuc-toastAnime {
+        0% {
+            opacity: 0;
+        }
+        50% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+        }
+    }
+
+    .toast-anime.svelte-2ueuuc {
+        animation: svelte-2ueuuc-toastAnime 1s ease-out;
+    }
+
+    .vis.svelte-2ueuuc{
+        opacity: 1 !important;
+        --tw-bg-opacity: 1 !important;
+    }
+
+    .stack-trace-wrap.svelte-2ueuuc {
+        position: relative;
+        margin-top: 0.5rem;
+    }
+
+    .stack-trace.svelte-2ueuuc {
+        background-color: var(--risu-theme-bgcolor);
+        color: var(--risu-theme-textcolor2);
+        border: 1px solid var(--risu-theme-darkborderc);
+        border-radius: 0.25rem;
+        padding: 0.75rem 2.75rem 0.75rem 0.75rem;
+        font-family: monospace;
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 200px;
+        overflow-y: auto;
+    }
+
+    .stack-trace-copy.svelte-2ueuuc {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        border: 1px solid var(--risu-theme-darkborderc);
+        border-radius: 0.375rem;
+        background-color: var(--risu-theme-darkbg);
+        color: var(--risu-theme-textcolor2);
+        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .stack-trace-copy.svelte-2ueuuc:hover {
+        background-color: var(--risu-theme-bgcolor);
+        color: var(--risu-theme-textcolor);
+    }
+
+    .request-log-code.svelte-2ueuuc {
+        background-color: #1a1a2e;
+        color: #e0e0e0;
+        border: 1px solid var(--risu-theme-darkborderc);
+        border-radius: 0.375rem;
+        padding: 0.75rem;
+        font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+        font-size: 0.75rem;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 12rem;
+        overflow: auto;
+    }
+
+/* 원본: reference/src/lib/Others/ChatList.svelte */
+    .break-any.svelte-1i9b6sz{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+/* 원본: reference/src/lib/Others/LoadoutModal.svelte */
+    .break-any.svelte-x3ctpi {
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+/* 원본: reference/src/lib/Others/WelcomeBackground.svelte */
+    .star.svelte-1nodt5x{
+        animation: svelte-1nodt5x-twinkle 4s ease-in-out infinite;
+    }
+    @keyframes svelte-1nodt5x-twinkle {
+        0%, 100% {
+            opacity: 0.9;
+        }
+        50% {
+            opacity: 0.2;
+        }
+    }
+
+    .aurora.svelte-1nodt5x{
+        animation: svelte-1nodt5x-aurora 16s ease-in-out infinite alternate;
+    }
+    .aurora-delay.svelte-1nodt5x{
+        animation-delay: -8s;
+    }
+    @keyframes svelte-1nodt5x-aurora {
+        from {
+            transform: translateX(-60px);
+        }
+        to {
+            transform: translateX(60px);
+        }
+    }
+
+    .firefly.svelte-1nodt5x{
+        transform-box: fill-box;
+        animation-name: svelte-1nodt5x-drift;
+        animation-timing-function: ease-in-out;
+        animation-iteration-count: infinite;
+        animation-direction: alternate;
+    }
+    @keyframes svelte-1nodt5x-drift {
+        0% {
+            opacity: 0.15;
+            transform: translate(0, 0);
+        }
+        50% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0.3;
+            transform: translate(18px, -26px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .star.svelte-1nodt5x, .aurora.svelte-1nodt5x, .firefly.svelte-1nodt5x{
+            animation: none;
+        }
+    }
+
+/* 원본: reference/src/lib/Others/WelcomeRisu.svelte */
+    .vignette.svelte-17vjzic{
+        background: radial-gradient(ellipse at 60% 45%, transparent 40%, rgb(0 0 0 / 0.5) 100%);
+    }
+
+    .airisu.svelte-17vjzic{
+        filter: drop-shadow(0 12px 24px rgb(0 0 0 / 0.35));
+        animation: svelte-17vjzic-airisu-idle 4s ease-in-out infinite;
+        transform-origin: bottom center;
+    }
+    @keyframes svelte-17vjzic-airisu-idle {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-8px);
+        }
+    }
+
+    .scroll-hint.svelte-17vjzic{
+        animation: svelte-17vjzic-scroll-hint 1.6s ease-in-out infinite;
+    }
+    @keyframes svelte-17vjzic-scroll-hint {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(4px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .airisu.svelte-17vjzic, .scroll-hint.svelte-17vjzic{
+            animation: none;
+        }
+    }
+
+    .guide.svelte-17vjzic p{
+        margin: 0;
+    }
+    .guide.svelte-17vjzic p + p{
+        margin-top: 0.5rem;
+    }
+    .guide.svelte-17vjzic ol{
+        list-style: decimal;
+        padding-left: 1.25rem;
+    }
+    .guide.svelte-17vjzic a{
+        text-decoration: underline;
+        word-break: break-all;
+    }
+    .guide.svelte-17vjzic img{
+        border-radius: 0.75rem;
+        max-width: 100%;
+        max-height: 14rem;
+        margin: 0 auto;
+        object-fit: contain;
+    }
+
+/* 원본: reference/src/lib/Playground/PlaygroundImageTrans.svelte */
+    .blur-effect.svelte-9h8kin {
+        filter: blur(5px);
+        animation: svelte-9h8kin-blur-animation 1s infinite alternate;
+    }
+    .backdrop-blur.svelte-9h8kin {
+        backdrop-filter: blur(5px);
+        animation: svelte-9h8kin-backdrop-blur-animation 1s infinite alternate;
+        transition: background-color 0.3s ease;
+    }
+    @keyframes svelte-9h8kin-blur-animation {
+        0% {
+            filter: blur(5px);
+        }
+        50% {
+            filter: blur(10px);
+        }
+        100% {
+            filter: blur(5px);
+        }
+    }
+    @keyframes svelte-9h8kin-backdrop-blur-animation {
+        0% {
+            backdrop-filter: blur(5px);
+            background-color: rgb(59 130 246 / 50%);
+        }
+        50% {
+            backdrop-filter: blur(10px);
+            background-color: rgb(59 130 246 / 70%);
+        }
+        100% {
+            backdrop-filter: blur(5px);
+            background-color: rgb(59 130 246 / 50%);
+        }
+    }
+
+/* 원본: reference/src/lib/Setting/Pages/Display/ColorSchemeSelect.svelte */
+    .palette-wheel.svelte-1e6k58m {
+        box-shadow:
+            inset 0 0 0 1px rgb(255 255 255 / 0.2),
+            0 1px 2px rgb(0 0 0 / 0.15);
+        box-shadow:
+            inset 0 0 0 1px color-mix(in srgb, var(--risu-theme-textcolor) 20%, transparent),
+            0 1px 2px rgb(0 0 0 / 0.15);
+    }
+
+    .palette-wheel-fill.svelte-1e6k58m {
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+    }
+
+/* 원본: reference/src/lib/Setting/Pages/Display/CustomColorSchemeEditor.svelte */
+    .native-color-input.svelte-1d1nwqi {
+        width: 1.8rem;
+        height: 1.8rem;
+        padding: 0;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        cursor: pointer;
+        appearance: none;
+        -webkit-appearance: none;
+    }
+
+    .native-color-input.svelte-1d1nwqi::-webkit-color-swatch-wrapper {
+        padding: 0;
+    }
+
+    .native-color-input.svelte-1d1nwqi::-webkit-color-swatch {
+        border: 1px solid var(--risu-theme-darkborderc);
+        border-radius: 9999px;
+    }
+
+    .native-color-input.svelte-1d1nwqi::-moz-color-swatch {
+        border: 1px solid var(--risu-theme-darkborderc);
+        border-radius: 9999px;
+    }
+
+/* 원본: reference/src/lib/Setting/Pages/Module/ModuleChatMenu.svelte */
+    .break-any.svelte-ssyeex{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+/* 원본: reference/src/lib/Setting/Settings.svelte */
+    .setting-bg.svelte-w7pggt{
+        background: linear-gradient(to right, var(--risu-theme-darkbg) 50%, var(--risu-theme-bgcolor) 50%);
+
+    }
+
+/* 원본: reference/src/lib/Setting/botpreset.svelte */
+    .break-any.svelte-1f0p38u{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Drag and drop styles */
+    .draggable-preset.svelte-1f0p38u:hover {
+        cursor: grab;
+    }
+
+    .draggable-preset.svelte-1f0p38u:active {
+        cursor: grabbing;
+    }
+
+    .h-0\.5.svelte-1f0p38u {
+        min-height: 2px;
+        height: 2px;
+    }
+
+    .h-1.svelte-1f0p38u {
+        min-height: 4px;
+        height: 4px;
+    }
+
+/* 원본: reference/src/lib/Setting/listedPersona.svelte */
+    .break-any.svelte-1hkmvql{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+/* 원본: reference/src/lib/Setting/lorepreset.svelte */
+    .break-any.svelte-1447kcb{
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+/* 원본: reference/src/lib/SideBars/BarIcon.svelte */
+  .ico.svelte-18ak1z {
+    cursor: pointer;
+    border-radius: 0.375rem;
+    height: 3.5rem;
+    width: 3.5rem;
+    min-height: 3.5rem;
+    --tw-shadow-color: 0, 0, 0;
+    --tw-shadow: 0 10px 15px -3px rgba(var(--tw-shadow-color), 0.1),
+      0 4px 6px -2px rgba(var(--tw-shadow-color), 0.05);
+    -webkit-box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+    --tw-bg-opacity: 1;
+    background-color: rgba(107, 114, 128, var(--tw-bg-opacity));
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .ico.svelte-18ak1z:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgba(16, 185, 129, var(--tw-bg-opacity));
+  }
+
+/* 원본: reference/src/lib/SideBars/CharConfig.svelte */
+    .tabler.svelte-e3uo6t {
+    table-layout: fixed;
+    }
+
+    .tabler.svelte-e3uo6t td:where(.svelte-e3uo6t) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .char-grid.svelte-e3uo6t{
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+    }
+
+/* 원본: reference/src/lib/SideBars/LoreBook/LoreBookData.svelte */
+    .valuer.svelte-13vm1c4:hover{
+        color: rgba(16, 185, 129, 1);
+        cursor: pointer;
+    }
+
+    .endflex.svelte-13vm1c4{
+        display: flex;
+        flex-grow: 1;
+        cursor: pointer;
+    }
+
+    /* Styles for SortableJS drag-and-drop feedback */
+    .risu-chosen-item {
+        /* The item being dragged */
+        padding-bottom: 0.5rem;
+        margin-bottom: 0.5rem;
+        border-bottom: 1px solid;
+        border-bottom-color: var(--risu-theme-selected);
+        opacity: 0.7;
+    }
+
+    .risu-ghost-item {
+        /* The placeholder for the drop location */
+        background-color: rgba(var(--risu-theme-selected-rgb), 0.2);
+
+    }
+
+/* 원본: reference/src/lib/SideBars/Scripts/RegexData.svelte */
+    .valuer.svelte-16lerlb:hover{
+        color: rgba(16, 185, 129, 1);
+        cursor: pointer;
+    }
+
+    .endflex.svelte-16lerlb{
+        display: flex;
+        flex-grow: 1;
+        cursor: pointer;
+    }
+
+    .seperator.svelte-16lerlb{
+        border: none;
+        outline: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 0.5rem;
+    }
+
+/* 원본: reference/src/lib/SideBars/Scripts/TriggerV1Data.svelte */
+    .valuer.svelte-mkzv15:hover{
+        color: rgba(16, 185, 129, 1);
+        cursor: pointer;
+    }
+
+    .endflex.svelte-mkzv15{
+        display: flex;
+        flex-grow: 1;
+        cursor: pointer;
+    }
+
+    .seperator.svelte-mkzv15{
+        border: none;
+        outline: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 0.5rem;
+    }
+
+/* 원본: reference/src/lib/SideBars/Sidebar.svelte */
+  .editMode.svelte-zs8qjn {
+    min-width: 6rem;
+  }
+  @keyframes svelte-zs8qjn-sidebar-transition {
+    from {
+      width: 0rem;
+    }
+    to {
+      width: var(--sidebar-size);
+    }
+  }
+  @keyframes svelte-zs8qjn-sidebar-transition-close {
+    from {
+      width: var(--sidebar-size);
+      right:0rem;
+    }
+    to {
+      width: 0rem;
+      right: 10rem;
+    }
+  }
+  @keyframes svelte-zs8qjn-sidebar-transition-non-dynamic {
+    from {
+      width: 0rem;
+      min-width: 0rem;
+    }
+    to {
+      width: var(--sidebar-size);
+      min-width: var(--sidebar-size);
+    }
+  }
+  @keyframes svelte-zs8qjn-sidebar-transition-close-non-dynamic {
+    from {
+      width: var(--sidebar-size);
+      min-width: var(--sidebar-size);
+      right:0rem;
+    }
+    to {
+      width: 0rem;
+      min-width: 0rem;
+      right:3rem;
+    }
+  }
+  @keyframes svelte-zs8qjn-sub-sidebar-transition {
+    from {
+      width: 0rem;
+      min-width: 0rem;
+    }
+    to {
+      width: 5rem;
+      min-width: 5rem;
+    }
+  }
+  @keyframes svelte-zs8qjn-sub-sidebar-transition-close {
+    from {
+      width: 5rem;
+      min-width: 5rem;
+      max-width: 5rem;
+      right:0rem;
+
+    }
+    to {
+      width: 0rem;
+      min-width: 0rem;
+      max-width: 0rem;
+      right: 10rem;
+    }
+  }
+  @keyframes svelte-zs8qjn-sidebar-dark-animation{
+    from {
+      background-color: rgba(0,0,0,0) !important;
+    }
+    to {
+      background-color: rgba(0,0,0,0.5) !important;
+    }
+  }
+  @keyframes svelte-zs8qjn-sidebar-dark-closing-animation{
+    from {
+      background-color: rgba(0,0,0,0.5) !important;
+    }
+    to {
+      background-color: rgba(0,0,0,0) !important;
+    }
+  }
+
+  .risu-sidebar.svelte-zs8qjn:not(.dynamic-sidebar) {
+    animation-name: svelte-zs8qjn-sidebar-transition-non-dynamic;
+    animation-duration: var(--risu-animation-speed);
+  }
+  .risu-sidebar-close.svelte-zs8qjn:not(.dynamic-sidebar) {
+    animation-name: svelte-zs8qjn-sidebar-transition-close-non-dynamic;
+    animation-duration: var(--risu-animation-speed);
+    position: relative;
+  }
+  .risu-sidebar.dynamic-sidebar.svelte-zs8qjn {
+    animation-name: svelte-zs8qjn-sidebar-transition;
+    animation-duration: var(--risu-animation-speed);
+  }
+  .risu-sidebar-close.dynamic-sidebar.svelte-zs8qjn {
+    animation-name: svelte-zs8qjn-sidebar-transition-close;
+    animation-duration: var(--risu-animation-speed);
+    position: relative;
+    right: 3rem;
+  }
+
+
+  .risu-sub-sidebar.svelte-zs8qjn {
+    animation-name: svelte-zs8qjn-sub-sidebar-transition;
+    animation-duration: var(--risu-animation-speed);
+  }
+  .risu-sub-sidebar-close.svelte-zs8qjn {
+    animation-name: svelte-zs8qjn-sub-sidebar-transition-close;
+    animation-duration: var(--risu-animation-speed);
+    position: relative;
+  }
+  .sidebar-dark-animation.svelte-zs8qjn{
+    animation-name: sidebar-dark-transition;
+    animation-duration: var(--risu-animation-speed);
+    background-color: rgba(0,0,0,0.5)
+  }
+  .sidebar-dark-close-animation.svelte-zs8qjn{
+    animation-name: sidebar-dark-closing-transition;
+    animation-duration: var(--risu-animation-speed);
+    background-color: rgba(0,0,0,0)
+  }
+
+/* 원본: reference/src/lib/UI/GUI/ColorInput.svelte */
+    .cl.svelte-i7va47{
+        --cp-bg-color: var(--risu-theme-bgcolor);
+        --cp-border-color: var(--risu-theme-darkborderc);
+        --cp-text-color: var(--risu-theme-textcolor);
+        --cp-input-color: #555;
+        --cp-button-hover-color: #777;
+    }
+
+/* 원본: reference/src/lib/UI/GUI/NumberInput.svelte */
+    .numinput.svelte-3d7er::-webkit-outer-spin-button,
+    .numinput.svelte-3d7er::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    /* Firefox */
+    .numinput.svelte-3d7er {
+        -moz-appearance: textfield;
+        appearance: textfield;
+    }
+
+/* 원본: reference/src/lib/UI/GUI/SegmentedControl.svelte */
+    .segmented-control-container.svelte-1ya4ehj {
+        position: relative;
+        display: inline-flex;
+        width: fit-content;
+        align-items: center;
+        border-radius: 0.5rem;
+        background-color: var(--risu-theme-darkbg);
+        border: 1px solid var(--risu-theme-darkborderc);
+        padding: 4px;
+        gap: 2px;
+        user-select: none;
+        margin-bottom: 1rem;
+    }
+
+    .segmented-indicator.no-transition.svelte-1ya4ehj {
+        transition: none !important;
+    }
+
+    .segmented-indicator.svelte-1ya4ehj {
+        position: absolute;
+        left: 0;
+        top: 4px;
+        bottom: 4px;
+        border-radius: 0.375rem;
+        background-color: var(--risu-theme-borderc);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                    width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        will-change: transform, width;
+        pointer-events: none;
+        z-index: 0;
+    }
+
+    .segmented-btn.svelte-1ya4ehj {
+        position: relative;
+        z-index: 1;
+        border: none;
+        background: transparent;
+        color: var(--risu-theme-textcolor2);
+        font-weight: 500;
+        border-radius: 0.375rem;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.2s ease;
+        line-height: 1.4;
+    }
+
+    .segmented-btn.svelte-1ya4ehj:hover:not(.segmented-btn-active) {
+        color: var(--risu-theme-textcolor);
+    }
+
+    .segmented-btn-active.svelte-1ya4ehj {
+        color: #fff;
+    }
+
+    .segmented-btn.svelte-1ya4ehj:focus-visible {
+        outline: 2px solid var(--risu-theme-borderc);
+        outline-offset: -2px;
+    }
+
+/* 원본: reference/src/lib/UI/GUI/TextInput.svelte */
+    .hide-text.svelte-ks9bsl:not(:focus):not(:hover) {
+        text-indent: -9999px;
+    }
+
+/* 원본: reference/src/lib/UI/Realm/RealmLicense.svelte */
+    .cc.svelte-yyw4li{
+        width: 88px;
+        height: 31px;
+        border-width: 0;
+    }

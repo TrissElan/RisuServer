@@ -1,0 +1,46 @@
+/* 순수 서버 웹 UI 추가 스타일(채팅 본문 <Thoughts> 접기 버튼 등) */
+.risu-chat details {
+  margin: 0.5rem 0;
+  border: 1px solid var(--risu-theme-darkborderc);
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--risu-theme-darkbg) 70%, transparent);
+  overflow: hidden;
+}
+.risu-chat details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--risu-theme-textcolor2);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  width: 100%;
+  transition: color 0.15s, background-color 0.15s;
+}
+.risu-chat details > summary::-webkit-details-marker {
+  display: none;
+}
+.risu-chat details > summary::before {
+  content: '▸';
+  font-size: 0.8em;
+  transition: transform 0.15s;
+}
+.risu-chat details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.risu-chat details > summary:hover {
+  color: var(--risu-theme-textcolor);
+  background-color: color-mix(in srgb, var(--risu-theme-selected) 45%, transparent);
+}
+.risu-chat details[open] > summary {
+  border-bottom: 1px solid var(--risu-theme-darkborderc);
+  color: var(--risu-theme-textcolor);
+}
+.risu-chat details > :not(summary) {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9em;
+  color: var(--risu-theme-textcolor2);
+}
