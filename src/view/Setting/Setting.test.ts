@@ -87,14 +87,14 @@ describe('Settings 틀', () => {
     const stub = async () => html`<i>page</i>`
     const client = (screenWidth: number) => ({ screenWidth, screenHeight: 800, language: 'en', timeZone: 'UTC' })
 
-    it('번호표는 원본 Settings.svelte 의 번호 16개를 가진다(77 후원자 쪽은 제외하는 기능이라 없다)', () => {
-        expect(Object.keys(SETTINGS_PAGES).map(Number).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    it('번호표는 설정 쪽 번호(0..16)를 가진다(77 후원자 쪽은 제외하는 기능이라 없다)', () => {
+        expect(Object.keys(SETTINGS_PAGES).map(Number).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
     })
 
     it('15(단축키)는 창 너비가 768 미만이면 쪽이 없다', () => {
         expect(settingsPageFor(15, 767)).toBeNull()
         expect(settingsPageFor(15, 768)).not.toBeNull()
-        expect(settingsPageFor(16, 1280)).toBeNull()
+        expect(settingsPageFor(17, 1280)).toBeNull()
     })
 
     it('너비 1280: 왼쪽 메뉴와 쪽이 함께 나온다. 메뉴 단추는 동작을 단다', async () => {

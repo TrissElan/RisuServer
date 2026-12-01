@@ -41,6 +41,8 @@ import { registerPersonaSettingsActions } from './Pages/Persona'
 import { registerPluginSettingsActions } from './Pages/Plugin'
 import type { PluginSettingsActionDeps } from './Pages/Plugin'
 import { registerPromptSettingsActions } from './Pages/Prompt'
+import { registerUnifiedModelActions } from './Pages/UnifiedModelActions'
+import type { UnifiedModelActionDeps } from './Pages/UnifiedModelActions'
 import { registerUserSettingsActions } from './Pages/User'
 import type { UserSettingsActionDeps } from './Pages/User'
 import { registerPresetListActions } from './preset'
@@ -89,6 +91,8 @@ export interface SettingActionDeps {
     // 플러그인 쪽: 조립이 가진 플러그인 관리, 핫 리로드 반복을 멈출 신호(선택)
     plugins: PluginSettingsActionDeps['plugins']
     hotReloadSignal?: PluginSettingsActionDeps['hotReloadSignal']
+    // 통합 모델 관리: 연결 테스트(선택)
+    testUnifiedModel?: UnifiedModelActionDeps['testUnifiedModel']
 }
 
 export interface SettingActions {
@@ -138,6 +142,7 @@ export function registerSettingActions(registry: ActionRegistry, deps: SettingAc
     registerAdvancedPageActions(registry, { getDatabase, getLanguage, ids: deps.ids, getEnv: deps.getEnv, getFetchLogs: deps.getFetchLogs, protocolOf: deps.protocolOf })
     registerMiscPageActions(registry, { logger, getDatabase, getLanguage, getEnv: deps.getEnv })
     registerModulePageActions(registry, { logger, getDatabase, getLanguage, ids: deps.ids, getEnv: deps.getEnv, saveAsset: deps.assets.saveAsset, ...deps.module })
+    registerUnifiedModelActions(registry, { getDatabase, ids: deps.ids, testUnifiedModel: deps.testUnifiedModel })
     const plugin = registerPluginSettingsActions(registry, { logger, getDatabase, getLanguage, getEnv: deps.getEnv, plugins: deps.plugins, hotReloadSignal: deps.hotReloadSignal })
 
     return {

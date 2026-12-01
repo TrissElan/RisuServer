@@ -10,7 +10,7 @@ import type { RunTranslator, TranslateVox } from '../contracts/translate'
 import type { TTSHookRegistry } from '../contracts/tts'
 
 // 원본: getDatabase() 중 이 폴더가 읽는 필드
-export type TtsDatabase = Pick<Database, 'elevenLabKey' | 'voicevoxUrl' | 'openAIKey' | 'NAIApiKey' | 'huggingfaceKey' | 'fishSpeechKey'>
+export type TtsDatabase = Pick<Database, 'elevenLabKey' | 'voicevoxUrl' | 'openAIKey' | 'NAIApiKey' | 'huggingfaceKey' | 'fishSpeechKey' | 'unifiedModels' | 'unifiedModelSlots'>
 
 // 원본: reference/src/ts/process/tts.ts:133,156,174,257,450,463 (브라우저 기본 fetch) 가 돌려주는 Response 중 쓰는 것
 export interface TtsPlainResponse {

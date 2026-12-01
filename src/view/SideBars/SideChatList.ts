@@ -16,6 +16,7 @@ import type { Component, Html } from '../core'
 import { Button } from '../UI/GUI/Button'
 import { CheckInput } from '../UI/GUI/CheckInput'
 import { TextInput } from '../UI/GUI/TextInput'
+import { ChatBindingPanel } from './ChatBindingPanel'
 import { Toggles } from './Toggles'
 
 export interface SideChatListProps {
@@ -130,10 +131,11 @@ export const SideChatList: Component<SideChatListProps> = async (props, ctx) => 
 
     // 원본 512-514행 (Toggles). 원본은 DBState.db.characters[$selectedCharID]?.chaId !== '§playground' 일 때만 그린다.
     const showToggles = db?.characters[selectedCharID]?.chaId !== '§playground'
+    const bindingPanel = showToggles ? await ChatBindingPanel({ chara }, ctx) : EMPTY
     const toggles = showToggles ? await Toggles({ chara }, ctx) : EMPTY
 
     // 원본 464-515행 (아래 도구 줄)
-    const bottomBar = html`<div class="border-t border-selected mt-2"><div class="flex mt-2 ml-2 items-center"><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.exportAllChats })}>${icon('DownloadIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.importChat })}>${icon('HardDriveUploadIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.toggleEditMode })}>${icon('PencilIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.openBranches })}>${icon('SplitIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.openBookmarkList })}>${icon('BookmarkCheckIcon', { size: 18 })}</button><button class="ml-auto text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.addFolder })}>${icon('FolderPlusIcon', { size: 18 })}</button></div>${toggles}</div>`
+    const bottomBar = html`<div class="border-t border-selected mt-2"><div class="flex mt-2 ml-2 items-center"><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.exportAllChats })}>${icon('DownloadIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.importChat })}>${icon('HardDriveUploadIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.toggleEditMode })}>${icon('PencilIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.openBranches })}>${icon('SplitIcon', { size: 18 })}</button><button class="text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.openBookmarkList })}>${icon('BookmarkCheckIcon', { size: 18 })}</button><button class="ml-auto text-textcolor2 hover:text-green-500 mr-2 cursor-pointer"${act({ name: A.addFolder })}>${icon('FolderPlusIcon', { size: 18 })}</button></div>${bindingPanel}${toggles}</div>`
 
     // 원본 516-520행 (그룹의 orderByOrder)
     const orderByOrder = chara.type === 'group'

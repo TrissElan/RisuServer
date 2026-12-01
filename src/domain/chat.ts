@@ -1,6 +1,7 @@
 // 채팅과 메시지의 저장 형식. OpenAIChat 은 메시지의 promptInfo.promptText 에 저장되므로 함께 둔다.
 import type { SerializableHypaV2Data, SerializableHypaV3Data } from './memory'
 import type { loreBook } from './lorebook'
+import type { ChatUnifiedModelBinding } from './unifiedModel'
 
 // 원본: reference/src/ts/storage/database.svelte.ts:28-28
 export type StreamingDisplayOptimizationMode = 'off'|'balanced'|'strong'
@@ -31,6 +32,9 @@ export interface Chat{
     useLocallySetGlobalVariables?: boolean
     GLGlobalVariables?: { [key: string]: string }
     onboardingDone?: boolean
+    // 채팅방별 통합 모델·프롬프트 프리셋 바인딩(비어 있으면 전역 기본 설정 사용)
+    unifiedModelBinding?: ChatUnifiedModelBinding
+    bindedBotPreset?: string
 }
 
 // 원본: reference/src/ts/storage/database.svelte.ts:1886-1891

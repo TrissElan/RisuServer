@@ -47,9 +47,10 @@ export class HypaProcesser{
             throw new Error('Custom model requires a Custom Server URL')
         }
         const {customEmbeddingUrl} = this
-        const replaceUrl = customEmbeddingUrl.endsWith('/embeddings')?customEmbeddingUrl:appendLastPath(customEmbeddingUrl,'embeddings')
-
         const db = this.env.getSettings()
+        const replaceUrl = db.useFullUrl
+            ? customEmbeddingUrl
+            : (customEmbeddingUrl.endsWith('/embeddings') ? customEmbeddingUrl : appendLastPath(customEmbeddingUrl, 'embeddings'))
         const fetchArgs = {
             headers: {
                 ...(db.hypaCustomSettings?.key?.trim() ? {"Authorization": "Bearer " + db.hypaCustomSettings.key.trim()} : {})

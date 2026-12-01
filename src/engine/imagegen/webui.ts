@@ -4,9 +4,11 @@ import type { ImageGenContext } from './types'
 
 // 원본: reference/src/ts/process/stableDiff.ts:67-122 (sdProvider === 'webui')
 export async function generateWebui(ctx: ImageGenContext, genPrompt: string, currentChar: character, neg: string, returnSdData: string): Promise<string | false> {
-    const db = ctx.db
+    const db = ctx.db as typeof ctx.db & { webUiUseFullUrl?: boolean }
     const uri = new URL(db.webUiUrl)
-    uri.pathname = '/sdapi/v1/txt2img'
+    if (!db.webUiUseFullUrl) {
+        uri.pathname = '/sdapi/v1/txt2img'
+    }
     try {
         const da = await ctx.http.globalFetch(uri.toString(), {
             body: {

@@ -40,6 +40,7 @@ import { registerEasyPanelActions } from '../actions/Others/ProTools/EasyPanelAc
 import { registerWelcomeRisuActions } from '../actions/Others/WelcomeRisuActions'
 import { createSettingCatalogs } from '../setting/catalog'
 import { registerSideBarsActions } from '../actions/SideBars'
+import { registerChatBindingActions } from '../actions/SideBars/ChatBindingActions'
 import type { SideBarsActionDeps } from '../actions/SideBars'
 import { registerSettingActions } from '../actions/Setting'
 import type { SettingActionDeps, SettingActions } from '../actions/Setting'
@@ -484,6 +485,9 @@ export function registerScreenActions(
         logger: deps.logger,
         getDatabase: getDb,
     })
+    registerChatBindingActions(registry, {
+        getDatabase: getDb,
+    })
 
     // 원본 changeLanguage(code)(reference/src/lang/index.ts:13)는 전역 언어를 바꾼다. 이 서버는 언어 표를 늘 DB 의 language 로 읽으므로(getLanguage, envOf)
     // 처리 동작이 DB.language 를 고치는 것으로 충분하다. 다음에 그리는 화면은 그 값으로 글을 고른다. 그래서 따로 할 일이 없고, 이 함수는 그 사실을 이름으로 남긴다.
@@ -515,6 +519,7 @@ export function registerScreenActions(
         sleep: (ms) => deps.timers.sleep(ms),
         remote: { openrouter: engines.remote.openrouter, nanoGPT: engines.remote.nanoGPT, ollama: engines.remote.ollama },
         getHttp: (session) => getEngine(session).http,
+        testUnifiedModel: (session, model) => getEngine(session).testUnifiedModel(model),
         getTokenCounters: (session) => {
             const { tokenizer } = getEngine(session)
             return { tokenize: tokenizer.tokenize, tokenizeAccurate: tokenizer.tokenizeAccurate }

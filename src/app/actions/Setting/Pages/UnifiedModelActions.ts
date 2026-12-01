@@ -1,0 +1,392 @@
+// 설정 > 통합 모델 관리(Text / 이미지 생성 / TTS / 임베딩) 동작.
+// 근거: AGENTS.md (통합 모델 프리셋 기본 방식) 및 reference-pocketrisu/src/lib/Setting/Pages/Model/ModelPresetSettings.svelte
+import type { Database } from '../../../../domain/database'
+import {
+    createEmptyUnifiedModel,
+    getUnifiedFormatSpec,
+    isValidFormatForKind,
+} from '../../../../domain/unifiedModel'
+import type { UnifiedModel, UnifiedModelKind, UnifiedModelSlots } from '../../../../domain/unifiedModel'
+import type { IdGenerator } from '../../../../ports/id'
+import { safeStructuredClone } from '../../../../shared/clone'
+import { ActionInputError } from '../../../session/actions'
+import type { ActionRegistry } from '../../../session/actions'
+import type { LocalStateAccess } from '../../../session/localState'
+import type { Session } from '../../../session/session'
+import { isRecord, parseBoolean, parseNone, parseText } from '../../core/args'
+
+export const UNIFIED_MODEL_SETTINGS = 'lib/Setting/Pages/UnifiedModelSettings.svelte'
+
+export const UNIFIED_MODEL_ACTION = {
+    selectKind: `${UNIFIED_MODEL_SETTINGS}#selectKind`,
+    addModel: `${UNIFIED_MODEL_SETTINGS}#addModel`,
+    editModel: `${UNIFIED_MODEL_SETTINGS}#editModel`,
+    closeEdit: `${UNIFIED_MODEL_SETTINGS}#closeEdit`,
+    duplicateModel: `${UNIFIED_MODEL_SETTINGS}#duplicateModel`,
+    removeModel: `${UNIFIED_MODEL_SETTINGS}#removeModel`,
+    setSlot: `${UNIFIED_MODEL_SETTINGS}#setSlot`,
+    setField: `${UNIFIED_MODEL_SETTINGS}#setField`,
+    clearApiKey: `${UNIFIED_MODEL_SETTINGS}#clearApiKey`,
+    testModel: `${UNIFIED_MODEL_SETTINGS}#testModel`,
+    toggleLegacySettings: `${UNIFIED_MODEL_SETTINGS}#toggleLegacySettings`,
+} as const
+
+const VALID_KINDS: readonly UnifiedModelKind[] = ['text', 'image', 'tts', 'embedding']
+const VALID_SLOTS: readonly (keyof UnifiedModelSlots)[] = ['textMain', 'textSub', 'image', 'tts', 'embedding']
+const VALID_FIELDS = [
+    'name', 'format', 'baseUrl', 'useFullUrl', 'apiKey', 'model',
+    'maxContext', 'maxResponse', 'temperature', 'useStreaming',
+    'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
+] as const
+type EditableField = (typeof VALID_FIELDS)[number]
+
+export interface UnifiedModelTestResult {
+    id: string
+    ok: boolean
+    message: string
+}
+
+export function unifiedModelLocalState(local: LocalStateAccess) {
+    return {
+        activeKind: local.store<UnifiedModelKind>(UNIFIED_MODEL_SETTINGS, 'activeKind', () => 'text'),
+        editingId: local.store<string | null>(UNIFIED_MODEL_SETTINGS, 'editingId', () => null),
+        testingId: local.store<string | null>(UNIFIED_MODEL_SETTINGS, 'testingId', () => null),
+        testResult: local.store<UnifiedModelTestResult | null>(UNIFIED_MODEL_SETTINGS, 'testResult', () => null),
+    }
+}
+
+export interface UnifiedModelActionDeps {
+    getDatabase: () => Database | undefined
+    ids: Pick<IdGenerator, 'uuid'>
+    testUnifiedModel?: (session: Session, model: UnifiedModel) => Promise<{ ok: boolean, message: string }>
+}
+
+function ensureModels(db: Database): UnifiedModel[] {
+    db.unifiedModels ??= []
+    return db.unifiedModels
+}
+
+function ensureSlots(db: Database): UnifiedModelSlots {
+    db.unifiedModelSlots ??= {}
+    return db.unifiedModelSlots
+}
+
+function parseKindArgs(raw: unknown): { kind: UnifiedModelKind } {
+    if (!isRecord(raw) || typeof raw.kind !== 'string' || !VALID_KINDS.includes(raw.kind as UnifiedModelKind)) {
+        throw new ActionInputError('모델 분류가 올바르지 않다')
+    }
+    return { kind: raw.kind as UnifiedModelKind }
+}
+
+function parseIdArgs(raw: unknown): { id: string } {
+    if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.trim() === '') {
+        throw new ActionInputError('모델 ID가 올바르지 않다')
+    }
+    return { id: raw.id }
+}
+
+function parseSlotArgs(raw: unknown): { slot: keyof UnifiedModelSlots } {
+    if (!isRecord(raw) || typeof raw.slot !== 'string' || !VALID_SLOTS.includes(raw.slot as keyof UnifiedModelSlots)) {
+        throw new ActionInputError('슬롯 이름이 올바르지 않다')
+    }
+    return { slot: raw.slot as keyof UnifiedModelSlots }
+}
+
+function parseFieldArgs(raw: unknown): { id: string, field: EditableField } {
+    if (
+        !isRecord(raw)
+        || typeof raw.id !== 'string'
+        || raw.id.trim() === ''
+        || typeof raw.field !== 'string'
+        || !(VALID_FIELDS as readonly string[]).includes(raw.field)
+    ) {
+        throw new ActionInputError('필드 인자가 올바르지 않다')
+    }
+    return { id: raw.id, field: raw.field as EditableField }
+}
+
+function parseOptionalNumber(raw: unknown): number | undefined {
+    if (raw === '' || raw === null || raw === undefined) {
+        return undefined
+    }
+    const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
+    if (!Number.isFinite(n)) {
+        return undefined
+    }
+    return n
+}
+
+export function registerUnifiedModelActions(registry: ActionRegistry, deps: UnifiedModelActionDeps): void {
+    registry.register<{ kind: UnifiedModelKind }, null>({
+        name: UNIFIED_MODEL_ACTION.selectKind,
+        parseArgs: parseKindArgs,
+        parseInput: parseNone,
+        touchesDatabase: false,
+        run({ session, args }) {
+            const st = unifiedModelLocalState(session.local)
+            st.activeKind.set(args.kind)
+            st.editingId.set(null)
+            st.testResult.set(null)
+        },
+    })
+
+    registry.register<null, null>({
+        name: UNIFIED_MODEL_ACTION.addModel,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        run({ session }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const st = unifiedModelLocalState(session.local)
+            const kind = st.activeKind.get()
+            const list = ensureModels(db)
+            const model = createEmptyUnifiedModel(deps.ids.uuid(), kind)
+            list.push(model)
+            // 해당 분류의 전역 기본 슬롯이 비어 있으면 첫 모델을 자동 연결한다.
+            const slots = ensureSlots(db)
+            if (kind === 'text' && !slots.textMain) {
+                slots.textMain = model.id
+            } else if (kind === 'image' && !slots.image) {
+                slots.image = model.id
+            } else if (kind === 'tts' && !slots.tts) {
+                slots.tts = model.id
+            } else if (kind === 'embedding' && !slots.embedding) {
+                slots.embedding = model.id
+            }
+            st.editingId.set(model.id)
+            st.testResult.set(null)
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.editModel,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        touchesDatabase: false,
+        run({ session, args }) {
+            const st = unifiedModelLocalState(session.local)
+            st.editingId.set(args.id)
+            st.testResult.set(null)
+        },
+    })
+
+    registry.register<null, null>({
+        name: UNIFIED_MODEL_ACTION.closeEdit,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        touchesDatabase: false,
+        run({ session }) {
+            const st = unifiedModelLocalState(session.local)
+            st.editingId.set(null)
+            st.testResult.set(null)
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.duplicateModel,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        run({ session, args }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const list = ensureModels(db)
+            const src = list.find((m) => m.id === args.id)
+            if (!src) {
+                return
+            }
+            const copy = safeStructuredClone(src)
+            copy.id = deps.ids.uuid()
+            copy.name = `${src.name} (복사)`
+            list.push(copy)
+            unifiedModelLocalState(session.local).editingId.set(copy.id)
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.removeModel,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        async run({ session, args }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const list = ensureModels(db)
+            const idx = list.findIndex((m) => m.id === args.id)
+            if (idx < 0) {
+                return
+            }
+            const target = list[idx]
+            const ok = await session.dialog.alertConfirm(`모델 "${target.name}"을(를) 삭제하시겠습니까?`)
+            if (!ok) {
+                return
+            }
+            list.splice(idx, 1)
+            const slots = ensureSlots(db)
+            for (const slot of VALID_SLOTS) {
+                if (slots[slot] === args.id) {
+                    slots[slot] = ''
+                }
+            }
+            const st = unifiedModelLocalState(session.local)
+            if (st.editingId.get() === args.id) {
+                st.editingId.set(null)
+            }
+        },
+    })
+
+    registry.register<{ slot: keyof UnifiedModelSlots }, string>({
+        name: UNIFIED_MODEL_ACTION.setSlot,
+        parseArgs: parseSlotArgs,
+        parseInput: parseText,
+        run({ args, input }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const slots = ensureSlots(db)
+            slots[args.slot] = input
+        },
+    })
+
+    registry.register<{ id: string, field: EditableField }, unknown>({
+        name: UNIFIED_MODEL_ACTION.setField,
+        parseArgs: parseFieldArgs,
+        parseInput: (raw) => raw,
+        run({ args, input }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const model = ensureModels(db).find((m) => m.id === args.id)
+            if (!model) {
+                return
+            }
+            switch (args.field) {
+                case 'name':
+                    model.name = parseText(input)
+                    break
+                case 'format': {
+                    const nextFormat = parseText(input)
+                    if (!isValidFormatForKind(model.kind, nextFormat)) {
+                        throw new ActionInputError('해당 분류에서 쓸 수 없는 포맷이다')
+                    }
+                    const prevSpec = getUnifiedFormatSpec(model.format)
+                    const nextSpec = getUnifiedFormatSpec(nextFormat)
+                    model.format = nextFormat
+                    if (!model.useFullUrl && (!model.baseUrl.trim() || model.baseUrl.trim() === prevSpec.defaultBaseUrl)) {
+                        model.baseUrl = nextSpec.defaultBaseUrl
+                    }
+                    break
+                }
+                case 'baseUrl':
+                    model.baseUrl = parseText(input)
+                    break
+                case 'useFullUrl':
+                    model.useFullUrl = parseBoolean(input)
+                    break
+                case 'apiKey': {
+                    const nextKey = parseText(input).trim()
+                    if (nextKey !== '') {
+                        model.apiKey = nextKey
+                    }
+                    break
+                }
+                case 'model':
+                    model.model = parseText(input)
+                    break
+                case 'maxContext':
+                    model.maxContext = parseOptionalNumber(input)
+                    break
+                case 'maxResponse':
+                    model.maxResponse = parseOptionalNumber(input)
+                    break
+                case 'temperature':
+                    model.temperature = parseOptionalNumber(input)
+                    break
+                case 'useStreaming':
+                    model.useStreaming = parseBoolean(input)
+                    break
+                case 'imageSize':
+                    model.imageSize = parseText(input)
+                    break
+                case 'imageQuality':
+                    model.imageQuality = parseText(input)
+                    break
+                case 'ttsVoice':
+                    model.ttsVoice = parseText(input)
+                    break
+                case 'additionalParams':
+                    model.additionalParams = parseText(input)
+                    break
+            }
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.clearApiKey,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        run({ args }) {
+            const db = deps.getDatabase()
+            const model = db?.unifiedModels?.find((m) => m.id === args.id)
+            if (!model) {
+                return
+            }
+            model.apiKey = ''
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.testModel,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        touchesDatabase: false,
+        async run({ session, args }) {
+            const db = deps.getDatabase()
+            const model = db?.unifiedModels?.find((m) => m.id === args.id)
+            if (!model) {
+                return
+            }
+            const st = unifiedModelLocalState(session.local)
+            if (st.testingId.get() !== null) {
+                return
+            }
+            st.testingId.set(model.id)
+            st.testResult.set(null)
+            try {
+                if (!deps.testUnifiedModel) {
+                    st.testResult.set({ id: model.id, ok: false, message: '테스트 기능이 연결되지 않았습니다.' })
+                    return
+                }
+                const res = await deps.testUnifiedModel(session, model)
+                st.testResult.set({ id: model.id, ok: res.ok, message: res.message })
+            } catch (error) {
+                st.testResult.set({
+                    id: model.id,
+                    ok: false,
+                    message: error instanceof Error ? error.message : String(error),
+                })
+            } finally {
+                st.testingId.set(null)
+            }
+        },
+    })
+
+    registry.register<null, boolean>({
+        name: UNIFIED_MODEL_ACTION.toggleLegacySettings,
+        parseArgs: parseNone,
+        parseInput: parseBoolean,
+        run({ input }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            db.showLegacyModelSettings = input
+        },
+    })
+}

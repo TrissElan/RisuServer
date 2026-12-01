@@ -44,6 +44,7 @@ import { OtherBotSettings } from './Pages/OtherBotSettings'
 import { PersonaSettings } from './Pages/PersonaSettings'
 import { PluginSettings } from './Pages/PluginSettings'
 import { PromptSettings } from './Pages/PromptSettings'
+import { UnifiedModelSettings } from './Pages/UnifiedModelSettings'
 import { UserSettings } from './Pages/UserSettings'
 
 export interface SettingsPageEnv {
@@ -111,6 +112,7 @@ export function createSettingsPages(children: SettingsPageChildren = {}): Readon
         13: (env, ctx) => PromptSettings({ onGoBack: env.onGoBack }, ctx),
         14: (_env, ctx) => ModuleSettings({ menu: children.moduleLists }, ctx),
         15: (_env, ctx) => HotkeySettings({}, ctx),
+        16: (_env, ctx) => UnifiedModelSettings({}, ctx),
     }
 }
 

@@ -169,7 +169,7 @@ describe('registerSettingActions', () => {
         const off = setting.attachEffects(t.session)
         t.session.stores.SettingsMenuIndex.set(-1)
         t.session.stores.settingsOpen.set(true)
-        expect(t.session.stores.SettingsMenuIndex.get()).toBe(1)
+        expect(t.session.stores.SettingsMenuIndex.get()).toBe(16)
         t.session.stores.settingsOpen.set(false)
         off()
         t.session.stores.SettingsMenuIndex.set(-1)

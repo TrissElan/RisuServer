@@ -85,12 +85,12 @@ export interface DisplayItem {
     displayIndex: number
 }
 
-export function getDisplayTemplate(template: PromptItem[]): DisplayItem[] {
-    return template.map((item, i) => ({ item, originalIndex: i, displayIndex: i }))
+export function getDisplayTemplate(template: PromptItem[] | undefined): DisplayItem[] {
+    return (template ?? []).map((item, i) => ({ item, originalIndex: i, displayIndex: i }))
 }
 
 // 원본 58-74행 (getReorderedTemplate)
-export function getReorderedTemplate(template: PromptItem[], draggedIndex: number, dragOverIndex: number): DisplayItem[] {
+export function getReorderedTemplate(template: PromptItem[] | undefined, draggedIndex: number, dragOverIndex: number): DisplayItem[] {
     if (draggedIndex === -1 || dragOverIndex === -1 || draggedIndex === dragOverIndex) {
         return getDisplayTemplate(template)
     }

@@ -1,4 +1,5 @@
 import type { character } from '../../domain/character'
+import { resolveUnifiedSlotModel } from '../../domain/unifiedModel'
 import type { BeforeTTSContext, BeforeTTSResult } from '../contracts/tts'
 import { sayElevenLabs } from './providers/elevenlabs'
 import { sayFishSpeech } from './providers/fishspeech'
@@ -43,9 +44,19 @@ export async function sayTTS(ctx: TtsContext, character: character | null | unde
         }
         text = beforeResult.ctx.text;
 
-        const id: TtsHookIdentity = { ttsMode: character.ttsMode ?? '', characterId: character.chaId }
+        const unifiedTts = resolveUnifiedSlotModel(ctx.db, 'tts')
+        const effectiveMode = character.ttsMode && character.ttsMode !== 'none'
+            ? character.ttsMode
+            : (unifiedTts
+                ? (unifiedTts.format === 'openai-speech' ? 'openai'
+                    : unifiedTts.format === 'elevenlabs' ? 'elevenlab'
+                    : unifiedTts.format === 'voicevox' ? 'VOICEVOX'
+                    : unifiedTts.format === 'fishspeech' ? 'fishspeech'
+                    : '')
+                : '')
+        const id: TtsHookIdentity = { ttsMode: effectiveMode, characterId: character.chaId }
 
-        switch(character.ttsMode){
+        switch(effectiveMode){
             case "webspeech":
                 await sayWebSpeech(ctx, character, text)
                 break

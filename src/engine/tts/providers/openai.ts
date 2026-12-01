@@ -1,4 +1,5 @@
 import type { character } from '../../../domain/character'
+import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
 import { BrowserBuffer } from '../../../shared/browserBuffer'
 import { playAudio } from '../playback'
 import type { TtsContext, TtsHookIdentity } from '../types'
@@ -6,14 +7,18 @@ import type { TtsContext, TtsHookIdentity } from '../types'
 // 원본: reference/src/ts/process/tts.ts:185-227 (ttsMode 'openai')
 export async function sayOpenAI(ctx: TtsContext, character: character, text: string, id: TtsHookIdentity): Promise<void> {
     const db = ctx.db
+    const unified = resolveUnifiedSlotModel(db, 'tts')
+    const useUnified = unified?.format === 'openai-speech'
     const cfg = character.oaiTTSConfig?.enabled ? character.oaiTTSConfig : null
-    const baseURL = (cfg?.baseURL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '')
-    const apiKey  = (cfg?.apiKey || db.openAIKey || '').trim()
-    const model   = cfg?.model || 'tts-1'
-    const voice   = cfg?.voice || character.oaiVoice || 'alloy'
+    const requestUrl = useUnified
+        ? resolveUnifiedModelUrl(unified)
+        : `${(cfg?.baseURL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '')}/audio/speech`
+    const apiKey  = (useUnified ? unified.apiKey : (cfg?.apiKey || db.openAIKey || '')).trim()
+    const model   = (useUnified ? unified.model : cfg?.model) || 'tts-1'
+    const voice   = (useUnified ? (unified.ttsVoice || character.oaiVoice) : (cfg?.voice || character.oaiVoice)) || 'alloy'
     const format  = cfg?.format || 'mp3'
 
-    const res = await ctx.http.globalFetch(`${baseURL}/audio/speech`, {
+    const res = await ctx.http.globalFetch(requestUrl, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',

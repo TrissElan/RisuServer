@@ -66,6 +66,8 @@ export type RequestSettings = Pick<Database,
     | 'ollamaModelSource'
     | 'cohereAPIKey'
     | 'hordeConfig'
+    | 'unifiedModels'
+    | 'unifiedModelSlots'
 > & ParameterSettings & AdditionalParamSettings
 
 // 원본: reference/src/ts/storage/database.svelte.ts 의 getCurrentCharacter(), getCurrentChat()

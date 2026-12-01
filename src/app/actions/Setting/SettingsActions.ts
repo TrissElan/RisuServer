@@ -38,9 +38,8 @@ export const SETTINGS_ACTION = {
     closeLoreList: `${SETTINGS}#closeLoreList`,
 } as const
 
-// 원본 Settings.svelte 의 왼쪽 메뉴 단추가 $SettingsMenuIndex 에 넣는 번호 전부(1, 12, 2, 3, 10, 11, 14, 4, 0, 15, 6). 원본 146-154행의 후원자 메뉴(77)는 제외하는 기능이라 단추가 없으므로 그 번호의 입력은 거절한다(AGENTS.md 제외하는 기능 > 후원자 목록).
-// 13 은 BotSettings 의 goPromptTemplate 콜백이, 1 은 PromptSettings 의 onGoBack 콜백이 넣는다(각자 동작이 있다). 쪽 번호표는 src/view/Setting/settingsPages.ts 에 있다.
-export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 14, 15]
+// 메뉴 번호: 16(통합 모델 관리, 기본), 13(프롬프트 프리셋), 기존 레거시 1·2 포함.
+export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16]
 
 // 원본 Settings.svelte 의 $state openLoreList (27행)
 export function settingsLocalState(local: LocalStateAccess) {
@@ -185,7 +184,7 @@ export function registerSettingsActions(registry: ActionRegistry, deps: { logger
 export function attachSettingsEffects(session: Session): () => void {
     return session.stores.settingsOpen.onChange((open) => {
         if (open && session.clientInfo().screenWidth >= 900 && session.stores.SettingsMenuIndex.get() === -1 && !session.stores.MobileGUI.get()) {
-            session.stores.SettingsMenuIndex.set(1)
+            session.stores.SettingsMenuIndex.set(16)
         }
     })
 }

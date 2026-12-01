@@ -16,6 +16,7 @@ import type { RisuPlugin } from './plugin'
 import type { PromptItem, PromptSettings } from './prompt'
 import type { customscript } from './script'
 import type { TranslatorPreset } from './translator'
+import type { UnifiedModel, UnifiedModelSlots } from './unifiedModel'
 
 // 원본: reference/src/ts/storage/database.svelte.ts:809-1291
 export interface Database{
@@ -500,4 +501,8 @@ export interface Database{
     lastLoadedLoadoutName: string
     moveInsteadOfCopyOnCMPConvert?:boolean
     skipSavingAssetsOnWebSync?:boolean
+    // 전역 통합 모델 관리(Text / 이미지 생성 / TTS / 임베딩)
+    unifiedModels?: UnifiedModel[]
+    unifiedModelSlots?: UnifiedModelSlots
+    showLegacyModelSettings?: boolean
 }

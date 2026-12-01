@@ -28,7 +28,7 @@ import type { SettingsPageChildren, SettingsPageEnv } from './settingsPages'
 
 // 기대값은 원본 reference/src/lib/Setting/Settings.svelte:196-233 (번호 → 쪽), reference/src/ts/setting/customComponents.ts (이름 → 컴포넌트)를 읽어 구했다.
 // 원본과 같은 모습인지는 parity/viewSettingWrapPages.test.ts 가 원본 Settings 를 쪽까지 mount 해 견준다.
-const NUMBERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+const NUMBERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
 function db(extra: Record<string, unknown> = {}): Database {
     return { ...normalizeDatabase({} as Database, createPresetTemplate()), promptTemplate: [], ...extra } as Database
@@ -172,7 +172,7 @@ describe('설정 쪽 번호표', () => {
 
     it('표에 없는 번호는 쪽이 없다', () => {
         expect(settingsPageFor(5.5, 1280, SETTINGS_PAGES)).toBeNull()
-        expect(settingsPageFor(16, 1280, SETTINGS_PAGES)).toBeNull()
+        expect(settingsPageFor(17, 1280, SETTINGS_PAGES)).toBeNull()
     })
 })
 

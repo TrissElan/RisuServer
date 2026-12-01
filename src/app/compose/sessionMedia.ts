@@ -1,4 +1,5 @@
 // 음성 합성(TTS)과 번역을 이 세션으로 묶는다.
+import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../domain/unifiedModel'
 import { parseChatML } from '../../engine/prompt/chatML'
 import type { RequestChatData } from '../../engine/contracts/llmRequest'
 import type { RisuChatParser } from '../../engine/contracts/cbs'
@@ -63,7 +64,18 @@ export function createSessionMedia(
     })
 
     // createTTS 는 ctx 를 펼쳐 복사하므로 getter 로는 지금 DB 를 읽을 수 없다. 읽을 때마다 지금 DB 의 값을 돌려주는 객체를 넘긴다(DB 를 읽기 전에도 만들 수 있고, 백업을 되살려 DB 객체가 바뀌어도 맞다).
-    const liveDb = new Proxy({} as TtsDatabase, { get: (_target, key) => Reflect.get(getDb(), key) })
+    const liveDb = new Proxy({} as TtsDatabase, {
+        get: (_target, key) => {
+            const db = getDb()
+            if (key === 'voicevoxUrl') {
+                const unified = resolveUnifiedSlotModel(db, 'tts')
+                if (unified?.format === 'voicevox') {
+                    return resolveUnifiedModelUrl(unified)
+                }
+            }
+            return Reflect.get(db, key)
+        },
+    })
     const tts = createTTS(
         {
             db: liveDb,

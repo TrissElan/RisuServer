@@ -32,6 +32,7 @@ export interface RequestDataArgumentExtended extends requestDataArgument{
     abortSignal?:AbortSignal
     modelInfo?:LLMModel
     customURL?:string
+    useFullUrl?:boolean
     mode?:ModelModeExtended
     key?:string
     additionalOutput?:string

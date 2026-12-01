@@ -7,6 +7,8 @@
 //  - Claude 관찰자는 서버에 하나다(serverEngines.ts).
 import { findCharacterbyId } from '../../domain/characterLookup'
 import type { Database } from '../../domain/database'
+import { resolveUnifiedModelUrl, resolveUnifiedSlotModel, resolveUnifiedTextModel } from '../../domain/unifiedModel'
+import type { UnifiedModel } from '../../domain/unifiedModel'
 import { createPrereroller, createSendChat } from '../../engine/chat'
 import type { SendChatDeps } from '../../engine/chat'
 import { calcString } from '../../engine/cbs/calc'
@@ -82,6 +84,8 @@ export interface SessionEngine {
     loadLorebookPrompt(): ReturnType<typeof loadLoreBookV3Prompt>
     // HypaV3 메모리 페이지의 개별 요약 재요청에 쓴다.
     summarizeHypaV3(oaiMessages: import('../../domain/chat').OpenAIChat[]): Promise<string>
+    // 통합 모델 관리 화면의 연결 테스트에 쓴다.
+    testUnifiedModel(target: UnifiedModel): Promise<{ ok: boolean, message: string }>
     readonly requestChatData: ReturnType<typeof createRequestChatData>
     readonly requestChatDataMain: ReturnType<typeof createRequestChatDataMain>
     readonly processScriptFull: ProcessScriptFull
@@ -210,6 +214,18 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         clock,
         getSettings: () => {
             const db = getDb()
+            const unified = resolveUnifiedSlotModel(db, 'embedding')
+            if (unified) {
+                return {
+                    hypaModel: 'custom',
+                    hypaCustomSettings: {
+                        url: resolveUnifiedModelUrl(unified),
+                        key: unified.apiKey,
+                        model: unified.model,
+                    },
+                    useFullUrl: true,
+                }
+            }
             return { hypaModel: db.hypaModel, hypaCustomSettings: db.hypaCustomSettings }
         },
         logger,
@@ -318,7 +334,54 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
     const media = createSessionMedia(server, engines, session, selection, http, requestChatData, parseCbs, regexProcessor, regexCtx, renderer, browser)
     const imageGen = createImageGeneration(
         {
-            get db() { return getDb() },
+            get db() {
+                const db = getDb()
+                const unified = resolveUnifiedSlotModel(db, 'image')
+                if (!unified) {
+                    return db
+                }
+                if (unified.format === 'openai-images') {
+                    return {
+                        ...db,
+                        sdProvider: 'openai-compat',
+                        openaiCompatImage: {
+                            ...db.openaiCompatImage,
+                            url: resolveUnifiedModelUrl(unified),
+                            key: unified.apiKey,
+                            model: unified.model || db.openaiCompatImage.model,
+                            size: unified.imageSize || db.openaiCompatImage.size,
+                            quality: unified.imageQuality || db.openaiCompatImage.quality,
+                        },
+                    }
+                }
+                if (unified.format === 'comfyui') {
+                    return {
+                        ...db,
+                        sdProvider: 'comfyui',
+                        comfyUiUrl: unified.useFullUrl
+                            ? unified.baseUrl.trim()
+                            : (unified.baseUrl.trim() || 'http://127.0.0.1:8188'),
+                    }
+                }
+                if (unified.format === 'webui') {
+                    return {
+                        ...db,
+                        sdProvider: 'webui',
+                        webUiUrl: resolveUnifiedModelUrl(unified),
+                        webUiUseFullUrl: unified.useFullUrl === true,
+                    }
+                }
+                if (unified.format === 'novelai') {
+                    return {
+                        ...db,
+                        sdProvider: 'novelai',
+                        NAIImgUrl: resolveUnifiedModelUrl(unified),
+                        NAIApiKey: unified.apiKey || db.NAIApiKey,
+                        NAIImgModel: unified.model || db.NAIImgModel,
+                    }
+                }
+                return db
+            },
             dialog,
             http,
             plainFetch: deps.plainFetch,
@@ -439,7 +502,21 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
     // 원본이 모듈 전역으로 두던 값(문자열 예약 등)은 이 세션의 sendChat 안에 둔다.
     const prereroller = createPrereroller()
     const sendChatDeps = (): SendChatDeps => ({
-        get db() { return getDb() },
+        get db() {
+            const db = getDb()
+            const unified = resolveUnifiedTextModel(db, selection.chat(), 'model')
+            if (unified && typeof unified.maxContext === 'number' && unified.maxContext > 0) {
+                return new Proxy(db, {
+                    get(target, key, receiver) {
+                        if (key === 'maxContext') {
+                            return unified.maxContext
+                        }
+                        return Reflect.get(target, key, receiver)
+                    },
+                })
+            }
+            return db
+        },
         stores: stores,
         dialog,
         language: language(),
@@ -515,6 +592,60 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         extractXmlNodeTexts: (xml) => deps.extractXmlNodeTexts(xml),
     }
 
+    const testUnifiedModel = async (target: UnifiedModel): Promise<{ ok: boolean, message: string }> => {
+        if (target.kind === 'text') {
+            const testDb = new Proxy(getDb(), {
+                get(obj, key, receiver) {
+                    if (key === 'unifiedModels') {
+                        return [target]
+                    }
+                    if (key === 'unifiedModelSlots') {
+                        return { textMain: target.id }
+                    }
+                    return Reflect.get(obj, key, receiver)
+                },
+            })
+            const testRequest = createRequestChatDataMain({
+                ...requestDeps,
+                getSettings: () => testDb,
+                selection: {
+                    getCurrentCharacter: () => selection.character(),
+                    getCurrentChat: () => ({ message: [], note: '', name: 'test', localLore: [] }),
+                },
+            })
+            const res = await testRequest({
+                formated: [{ role: 'user', content: 'Reply with OK.' }],
+                bias: {},
+                maxTokens: 32,
+                useStreaming: false,
+                noMultiGen: true,
+            }, 'model')
+            if (res.type === 'success') {
+                return { ok: true, message: `성공: ${String(res.result).slice(0, 120)}` }
+            }
+            return { ok: false, message: `실패: ${String(res.result).slice(0, 200)}` }
+        }
+        if (target.kind === 'embedding') {
+            const testEnv: EmbeddingEnvironment = {
+                ...embeddingEnv,
+                getSettings: () => ({
+                    hypaModel: 'custom',
+                    hypaCustomSettings: {
+                        url: resolveUnifiedModelUrl(target),
+                        key: target.apiKey,
+                        model: target.model,
+                    },
+                    useFullUrl: true,
+                }),
+            }
+            const proc = new HypaProcesser(testEnv)
+            const vecs = await proc.getEmbeds(['test'])
+            const dim = vecs[0]?.length ?? 0
+            return { ok: dim > 0, message: dim > 0 ? `성공: 임베딩 벡터 ${dim}차원 수신` : '실패: 빈 벡터 응답' }
+        }
+        return { ok: true, message: `요청 주소 확인: ${resolveUnifiedModelUrl(target)}` }
+    }
+
     return {
         selection,
         http,
@@ -527,6 +658,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         sendChat,
         loadLorebookPrompt: lorebookPrompt,
         summarizeHypaV3,
+        testUnifiedModel,
         requestChatData,
         requestChatDataMain,
         processScriptFull: (char, data, mode, chatID, cbs) => regexProcessor.processScriptFull(regexCtx, char, data, mode, chatID, cbs),

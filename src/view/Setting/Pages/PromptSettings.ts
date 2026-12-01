@@ -80,7 +80,7 @@ export const PromptSettings: Component<PromptSettingsProps> = async (props, ctx)
             ? html`<div class="text-red-500 flex flex-col items-start p-2 rounded-md border-red-500 border mt-4"><h2 class="text-xl font-bold">Warning</h2><div class="border-b border-b-red-500 mt-1 mb-2 w-full"></div>${each(warns, (warn) => html`<span class="ml-4">${warn}</span>`)}</div>`
             : EMPTY
 
-        const body = subMenu === 0 ? await templateBody(c, promptTemplateOf(db), instance, draggedIndex, dragOverIndex, opened) : await settingsBody(c, instance, key)
+        const body = subMenu === 0 ? await templateBody(c, promptTemplateOf(db) ?? [], instance, draggedIndex, dragOverIndex, opened) : await settingsBody(c, instance, key)
         // 원본 svelte 는 마크업 줄바꿈을 한 칸 공백으로 남긴다(블록 사이도 같다). 쪽의 맨 바깥 조각 사이에 한 칸씩 둔다.
         // 원본 122행의 document.addEventListener('keydown', handleKeyDown) 자리. 맨 앞 요소(독립 모드는 머리 제목, 안쪽 모드는 경고 상자나 본문의 첫 요소)에 단다.
         const keyAct = act({ name: A.toggleAllOpened, event: 'dockeydown', args: { instance }, keys: ['ctrl+alt+o'], fields: ['key'] })

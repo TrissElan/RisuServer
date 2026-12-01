@@ -179,17 +179,25 @@ export function createRequestGoogleCloudVertex(deps: GoogleRequestDeps) {
         let apiKey = arg.key || db.google.accessToken
 
         if(arg.customURL){
-            let baseURL = arg.customURL
-            if (!baseURL.endsWith('/')) {
-                baseURL += '/'
+            if (arg.useFullUrl) {
+                url = arg.customURL
+                if (apiKey && !url.includes('key=') && !headers['x-goog-api-key']) {
+                    headers['x-goog-api-key'] = apiKey
+                }
             }
-            const endpoint = arg.useStreaming ? 'streamGenerateContent' : 'generateContent'
-            const u = new URL(`models/${arg.modelInfo.internalID}:${endpoint}`, baseURL)
-            u.searchParams.set('key', apiKey)
-            if (arg.useStreaming) {
-                u.searchParams.set('alt', 'sse')
+            else {
+                let baseURL = arg.customURL
+                if (!baseURL.endsWith('/')) {
+                    baseURL += '/'
+                }
+                const endpoint = arg.useStreaming ? 'streamGenerateContent' : 'generateContent'
+                const u = new URL(`models/${arg.modelInfo.internalID}:${endpoint}`, baseURL)
+                u.searchParams.set('key', apiKey)
+                if (arg.useStreaming) {
+                    u.searchParams.set('alt', 'sse')
+                }
+                url = u.toString()
             }
-            url = u.toString()
         }
         else if(arg.modelInfo.format === LLMFormat.VertexAIGemini){
             const endpoint = arg.useStreaming ? 'streamGenerateContent?alt=sse' : 'generateContent'

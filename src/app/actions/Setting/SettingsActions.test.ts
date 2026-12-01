@@ -21,11 +21,11 @@ function setup(client?: { screenWidth: number, screenHeight: number, language: s
 describe('Settings 동작', () => {
     it('selectMenu: 메뉴 단추의 번호만 받는다(77 은 후원자 메뉴가 없으므로 거절)', async () => {
         const t = setup()
-        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 14, 15]) {
+        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16]) {
             expect((await t.run(SETTINGS_ACTION.selectMenu, { index })).status, String(index)).toBe('started')
             expect(t.session.stores.SettingsMenuIndex.get()).toBe(index)
         }
-        for (const index of [-1, 5, 7, 8, 9, 13, 16, 77, 1.5, '1']) {
+        for (const index of [-1, 5, 7, 8, 9, 17, 77, 1.5, '1']) {
             expect((await t.run(SETTINGS_ACTION.selectMenu, { index })).status, String(index)).toBe('rejected')
         }
     })
@@ -89,11 +89,11 @@ describe('Settings 동작', () => {
 })
 
 describe('attachSettingsEffects (원본 28-30행)', () => {
-    it('창이 열릴 때 너비 900 이상, 번호 -1, 모바일 GUI 아님이면 번호를 1 로 한다', () => {
+    it('창이 열릴 때 너비 900 이상, 번호 -1, 모바일 GUI 아님이면 기본 메뉴(16: 모델 관리)로 한다', () => {
         const t = setup({ screenWidth: 1280, screenHeight: 800, language: 'en', timeZone: 'UTC' })
         attachSettingsEffects(t.session)
         t.session.stores.settingsOpen.set(true)
-        expect(t.session.stores.SettingsMenuIndex.get()).toBe(1)
+        expect(t.session.stores.SettingsMenuIndex.get()).toBe(16)
     })
 
     it('너비가 900 미만이거나 모바일 GUI 이거나 번호가 -1 이 아니면 바꾸지 않는다', () => {

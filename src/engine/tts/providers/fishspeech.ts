@@ -1,31 +1,37 @@
 import type { character } from '../../../domain/character'
+import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
 import { BrowserBuffer } from '../../../shared/browserBuffer'
 import { playAudio, toArrayBuffer } from '../playback'
 import type { TtsContext, TtsHookIdentity } from '../types'
 
 // 원본: reference/src/ts/process/tts.ts:382-418 (ttsMode 'fishspeech')
 export async function sayFishSpeech(ctx: TtsContext, character: character, text: string, id: TtsHookIdentity): Promise<void> {
-    const cfg = character.fishSpeechConfig!
-    if (cfg.model!._id === ''){
+    const unified = resolveUnifiedSlotModel(ctx.db, 'tts')
+    const useUnified = unified?.format === 'fishspeech'
+    const cfg = character.fishSpeechConfig
+    const refId = cfg?.model?._id || (useUnified ? unified.ttsVoice : '') || ''
+    if (refId === ''){
         throw new Error('FishSpeech Model is not selected')
     }
 
     const body = {
         text: text,
-        reference_id: cfg.model!._id,
-        chunk_length: cfg.chunk_length,
-        normalize: cfg.normalize,
+        reference_id: refId,
+        chunk_length: cfg?.chunk_length ?? 200,
+        normalize: cfg?.normalize ?? true,
         format: 'mp3',
         mp3_bitrate: 192,
     }
 
     ctx.logger?.debug(body)
 
-    const response = await ctx.http.globalFetch(`https://api.fish.audio/v1/tts`, {
+    const url = useUnified ? resolveUnifiedModelUrl(unified) : `https://api.fish.audio/v1/tts`
+    const apiKey = useUnified ? unified.apiKey : ctx.db.fishSpeechKey
+    const response = await ctx.http.globalFetch(url, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${ctx.db.fishSpeechKey}`
+            'Authorization': `Bearer ${apiKey}`
         },
         body: body,
         rawResponse: true,

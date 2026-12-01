@@ -1,5 +1,9 @@
-import { LLMFormat } from '../../../../domain/llm'
+import { LLMFlags, LLMFormat, LLMTokenizer } from '../../../../domain/llm'
+import { resolveUnifiedModelUrl, resolveUnifiedTextModel } from '../../../../domain/unifiedModel'
+import type { UnifiedModel } from '../../../../domain/unifiedModel'
 import { safeStructuredClone } from '../../../../shared/clone'
+import { LLMProvider } from '../../catalog/types'
+import type { LLMModel } from '../../catalog/types'
 import type { RequestDeps } from '../deps'
 import type { ModelModeExtended, RequestDataArgumentExtended, requestDataArgument, requestDataResponse } from '../types'
 import { requestCohere } from './cohere'
@@ -16,19 +20,75 @@ import { requestWebLLM } from './webLLM'
 
 export type ChatDataMainFn = (arg:requestDataArgument, model:ModelModeExtended, abortSignal?:AbortSignal|null) => Promise<requestDataResponse>
 
+function buildUnifiedModelInfo(um: UnifiedModel): LLMModel {
+    switch (um.format) {
+        case 'openai-responses':
+            return {
+                id: `unified:::${um.id}`,
+                name: um.name,
+                internalID: um.model,
+                format: LLMFormat.OpenAIResponseAPI,
+                tokenizer: LLMTokenizer.tiktokenCl100kBase,
+                provider: LLMProvider.AsIs,
+                flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                parameters: ['temperature', 'top_p'],
+            }
+        case 'anthropic':
+            return {
+                id: `unified:::${um.id}`,
+                name: um.name,
+                internalID: um.model,
+                format: LLMFormat.Anthropic,
+                tokenizer: LLMTokenizer.Claude,
+                provider: LLMProvider.AsIs,
+                flags: [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                parameters: ['temperature', 'top_p', 'top_k'],
+            }
+        case 'gemini':
+            return {
+                id: `unified:::${um.id}`,
+                name: um.name,
+                internalID: um.model,
+                format: LLMFormat.GoogleCloud,
+                tokenizer: LLMTokenizer.GoogleCloud,
+                provider: LLMProvider.AsIs,
+                flags: [LLMFlags.hasFirstSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                parameters: ['temperature', 'top_p', 'top_k'],
+            }
+        default:
+            return {
+                id: `unified:::${um.id}`,
+                name: um.name,
+                internalID: um.model,
+                format: LLMFormat.OpenAICompatible,
+                tokenizer: LLMTokenizer.tiktokenCl100kBase,
+                provider: LLMProvider.AsIs,
+                flags: [LLMFlags.hasFullSystemPrompt, LLMFlags.hasImageInput, LLMFlags.hasStreaming],
+                parameters: ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty'],
+            }
+    }
+}
+
 // 원본: reference/src/ts/process/request/request.ts:435-534
 export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
     return async function requestChatDataMain(arg:requestDataArgument, model:ModelModeExtended, abortSignal:AbortSignal|null=null):Promise<requestDataResponse> {
         const db = deps.getSettings()
         const targ:RequestDataArgumentExtended = arg
+        const currentChat = deps.selection.getCurrentChat()
+        const unifiedModel = arg.staticModel ? undefined : resolveUnifiedTextModel(db, currentChat, model)
 
-        targ.aiModel = arg.staticModel ? arg.staticModel : (model === 'model' ? db.aiModel : db.subModel)
-        targ.modelInfo = deps.getModelInfo(targ.aiModel)
-        if(db.seperateModelsForAxModels && !arg.staticModel){
-            const separateModels = db.seperateModels as Record<string, string>
-            if(separateModels[model]){
-                targ.aiModel = separateModels[model]
-                targ.modelInfo = deps.getModelInfo(targ.aiModel)
+        if (unifiedModel) {
+            targ.aiModel = `unified:::${unifiedModel.id}`
+            targ.modelInfo = buildUnifiedModelInfo(unifiedModel)
+        } else {
+            targ.aiModel = arg.staticModel ? arg.staticModel : (model === 'model' ? db.aiModel : db.subModel)
+            targ.modelInfo = deps.getModelInfo(targ.aiModel)
+            if(db.seperateModelsForAxModels && !arg.staticModel){
+                const separateModels = db.seperateModels as Record<string, string>
+                if(separateModels[model]){
+                    targ.aiModel = separateModels[model]
+                    targ.modelInfo = deps.getModelInfo(targ.aiModel)
+                }
             }
         }
 
@@ -40,27 +100,36 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
         }
 
         targ.formated = safeStructuredClone(arg.formated)
-        targ.maxTokens = arg.maxTokens ??db.maxResponse
-        targ.temperature = arg.temperature ?? (db.temperature / 100)
+        targ.maxTokens = arg.maxTokens ?? (unifiedModel?.maxResponse !== undefined ? unifiedModel.maxResponse : db.maxResponse)
+        targ.temperature = arg.temperature ?? (unifiedModel?.temperature !== undefined ? unifiedModel.temperature : (db.temperature / 100))
         targ.bias = arg.bias
         targ.currentChar = arg.currentChar
-        targ.useStreaming = arg.forceStreaming ? true : db.useStreaming && arg.useStreaming
+        const streamEnabled = unifiedModel?.useStreaming !== undefined ? unifiedModel.useStreaming : db.useStreaming
+        targ.useStreaming = arg.forceStreaming ? true : streamEnabled && arg.useStreaming
         targ.continue = arg.continue ?? false
         targ.biasString = arg.biasString ?? []
         targ.multiGen = ((db.genTime > 1 && targ.aiModel.startsWith('gpt') && (!arg.continue)) && (!arg.noMultiGen))
         targ.abortSignal = abortSignal ?? undefined
         targ.mode = model
         targ.extractJson = arg.extractJson ?? db.extractJson
-        if(targ.aiModel === 'reverse_proxy'){
-            targ.modelInfo.internalID = db.customProxyRequestModel
-            targ.modelInfo.format = db.customAPIFormat
-            targ.customURL = db.forceReplaceUrl
-            targ.key = db.proxyKey
-        }
-        if(targ.aiModel.startsWith('xcustom:::')){
-            const found = db.customModels.find(m => m.id === targ.aiModel)
-            targ.customURL = found?.url
-            targ.key = found?.key
+        if (unifiedModel) {
+            targ.useFullUrl = unifiedModel.useFullUrl === true
+            targ.customURL = unifiedModel.format === 'gemini' && !unifiedModel.useFullUrl
+                ? (unifiedModel.baseUrl.trim() || 'https://generativelanguage.googleapis.com/v1beta')
+                : resolveUnifiedModelUrl(unifiedModel, { streaming: targ.useStreaming })
+            targ.key = unifiedModel.apiKey
+        } else {
+            if(targ.aiModel === 'reverse_proxy'){
+                targ.modelInfo.internalID = db.customProxyRequestModel
+                targ.modelInfo.format = db.customAPIFormat
+                targ.customURL = db.forceReplaceUrl
+                targ.key = db.proxyKey
+            }
+            if(targ.aiModel.startsWith('xcustom:::')){
+                const found = db.customModels.find(m => m.id === targ.aiModel)
+                targ.customURL = found?.url
+                targ.key = found?.key
+            }
         }
 
         const format = targ.modelInfo.format
