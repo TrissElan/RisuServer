@@ -82,6 +82,7 @@ export function createWebServer(deps: WebServerDeps): WebServer {
     const actionWaitMs = deps.actionWaitMs ?? 1000
     const allowedOrigins = deps.allowedOrigins ?? []
     const cookieMaxAge = deps.loginCookieMaxAgeSec ?? 400 * 24 * 60 * 60
+    const disableAuth = deps.disableAuth === true
     // 원본의 app.set('trust proxy', ...). 잘못된 값이면 여기서 TypeError 를 던져 서버가 만들어지지 않는다.
     const trust = compileTrust(deps.trustProxy)
 
@@ -135,6 +136,9 @@ export function createWebServer(deps: WebServerDeps): WebServer {
 
     // 쿠키로 로그인을 확인한다. 로그인한 브라우저의 토큰 해시를 돌려준다.
     function authenticate(req: IncomingMessage): string | undefined {
+        if (disableAuth) {
+            return 'no-auth'
+        }
         const token = parseCookies(req.headers.cookie).get(COOKIE_AUTH)
         return devices.keyOf(token)
     }
@@ -177,6 +181,10 @@ export function createWebServer(deps: WebServerDeps): WebServer {
 
     // 원본: reference/server/node/server.cjs:1177-1190 (/api/login)
     async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        if (disableAuth) {
+            redirect(res, ROUTES.page)
+            return
+        }
         const limited = loginLimiter.hit(clientAddress(req, trust))
         if (!limited.allowed) {
             sendLoginPage(res, 429, { kind: 'error', message: LOGIN_LIMIT.message }, limitHeaders(limited, true))
@@ -200,6 +208,10 @@ export function createWebServer(deps: WebServerDeps): WebServer {
 
     // 원본: reference/server/node/server.cjs:67-74 (isValidSetupToken), 1203-1227 (/api/set_password)
     async function handleSetup(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        if (disableAuth) {
+            redirect(res, ROUTES.page)
+            return
+        }
         const limited = loginLimiter.hit(clientAddress(req, trust))
         if (!limited.allowed) {
             sendLoginPage(res, 429, { kind: 'error', message: LOGIN_LIMIT.message }, limitHeaders(limited, true))
@@ -658,10 +670,14 @@ export function createWebServer(deps: WebServerDeps): WebServer {
             if (server) {
                 throw new Error('이미 열려 있다')
             }
-            await password.load()
-            await devices.load()
-            // 원본: reference/server/node/server.cjs:65 (처음 비밀번호를 정할 때만 쓰는 한 번용 토큰)
-            setupToken = password.isSet() ? '' : (deps.ids.uuid() + deps.ids.uuid()).replaceAll('-', '')
+            if (!disableAuth) {
+                await password.load()
+                await devices.load()
+                // 원본: reference/server/node/server.cjs:65 (처음 비밀번호를 정할 때만 쓰는 한 번용 토큰)
+                setupToken = password.isSet() ? '' : (deps.ids.uuid() + deps.ids.uuid()).replaceAll('-', '')
+            } else {
+                setupToken = ''
+            }
             const created = deps.tls ? createHttpsServer({ key: deps.tls.key, cert: deps.tls.cert }, onRequest) : createHttpServer(onRequest)
             server = created
             await new Promise<void>((resolve, reject) => {

@@ -955,4 +955,17 @@ describe('그 밖', () => {
         const other = await client.request('/_/login', { method: 'POST', headers: { 'x-forwarded-for': '10.0.0.2', 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=bad' })
         expect(other.status).toBe(400)
     })
+
+    it('disableAuth 가 켜지면 비밀번호 설정·로그인 없이 바로 앱 화면과 동작에 진입한다', async () => {
+        const h = await start({ deps: { disableAuth: true } })
+        expect(h.server.setupToken()).toBe('')
+        expect(h.logs.some((line) => line.includes('No password is set'))).toBe(false)
+        const client = createClient(h)
+        const html = await page(client)
+        expect(html).not.toContain('data-setup-required')
+        expect(html).toContain('count 0')
+        const actRes = await client.json('/_/act', { name: 'test#inc' })
+        expect(actRes.status).toBe(200)
+        expect(await page(client)).toContain('count 1')
+    })
 })

@@ -91,6 +91,8 @@ export interface WebServerDeps {
     // 세션을 치우는 간격(밀리초) 기본 60000, 이벤트 연결에 빈 줄을 보내는 간격 기본 15000
     sweepIntervalMs?: number
     heartbeatIntervalMs?: number
+    // 참이면 자체 비밀번호 설정·로그인을 생략한다(앞단 리버스 프록시 인증 사용 시). 기본 false.
+    disableAuth?: boolean
 }
 
 // 브라우저에서만 되는 일. 연결된 브라우저가 없으면 예외를 던진다.

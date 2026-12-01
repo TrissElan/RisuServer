@@ -10,6 +10,7 @@
 //   RISU_SAVE_DIR                 저장 폴더. 기본은 프로젝트의 save/                                --save-dir <경로>
 //   RISU_HOST                     듣는 주소. 기본은 모든 주소                                       --host <주소>
 //   RISU_SSL_DIR                  server.key, server.crt 가 든 폴더. 있으면 HTTPS 로 연다(원본: server.cjs:47, 1473-1495)  --ssl-dir <경로>
+//   RISU_DISABLE_AUTH             TRUE 이면 자체 비밀번호 인증을 생략한다(앞단 리버스 프록시 인증 사용 시)  --disable-auth
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -62,6 +63,7 @@ export interface ServerOptions {
     trustProxy?: number | string
     legalConfigured: boolean
     sslDir?: string
+    disableAuth?: boolean
     logger: Logger
     // 켜져 있으면 SIGINT·SIGTERM 에서 저장을 마치고 끝낸다
     handleSignals: boolean
@@ -93,6 +95,7 @@ export function readServerOptions(env: NodeJS.ProcessEnv, argv: readonly string[
         trustProxy: parseTrustProxy(argValue(argv, '--trust-proxy') ?? env.TRUST_PROXY),
         legalConfigured: env.VITE_RISU_LEGAL_CONFIGURED?.trim().toUpperCase() === 'TRUE',
         sslDir: sslDir ? path.resolve(sslDir) : undefined,
+        disableAuth: argv.includes('--disable-auth') || env.RISU_DISABLE_AUTH?.trim().toUpperCase() === 'TRUE',
         logger,
         handleSignals: true,
     }
@@ -280,6 +283,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         logger,
         scheduler: timers,
         trustProxy: options.trustProxy,
+        disableAuth: options.disableAuth,
     })
     app.attachBrowser((sessionId) => web.browser(sessionId))
 
