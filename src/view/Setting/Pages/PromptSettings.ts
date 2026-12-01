@@ -26,6 +26,7 @@ import { tokenizePreset } from '../../../engine/prompt/presetTokens'
 import type { LanguageTable } from '../../../shared/lang'
 import { act, classAttr, dep, each, EMPTY, Html, html, icon, regionId, when } from '../../core'
 import type { ActRef, Component, ViewContext } from '../../core'
+import { BTN_OUTLINED, BTN_PRIMARY, LABEL_CLASS, OPT_CLASS, SELECT_CLASS } from '../../core/uiStyles'
 import { Help } from '../../Others/Help'
 import { AuxModelSelectors } from './Model/AuxModelSelectors'
 import { Accordion } from '../../UI/Accordion'
@@ -76,7 +77,7 @@ export const PromptSettings: Component<PromptSettingsProps> = async (props, ctx)
         const presets = db.botPresets ?? []
         const presetId = db.botPresetsId ?? 0
         const presetBar = mode === 'independent'
-            ? html`<div class="mb-3 rounded-md border border-darkborderc p-3 flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 flex-1 min-w-0"><span class="text-xs font-medium text-textcolor2 shrink-0">현재 프리셋</span><select class="risu-select flex-1 min-w-0 rounded-md border border-darkborderc bg-transparent px-3 py-1.5 text-sm text-textcolor focus:border-borderc focus:ring-2 focus:ring-borderc focus:outline-hidden transition-colors duration-200"${act({ name: CHAT_BINDING_ACTION.selectPreset, event: 'change', value: 'self' })}>${each(presets, (p, i) => html`<option class="bg-darkbg appearance-none" value="${i}"${i === presetId ? html` selected` : EMPTY}>${p.name || `Preset ${i + 1}`}</option>`)}</select></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" class="inline-flex items-center gap-1 rounded-md border border-darkborderc bg-darkbutton px-3 py-1.5 text-sm text-textcolor hover:bg-selected focus:outline-hidden focus:ring-2 focus:ring-selected transition-colors duration-200"${act({ name: BOTPRESET_ACTION.importPreset })}>${icon('HardDriveUploadIcon', { size: 14 })}<span>프리셋 파일 가져오기</span></button><button type="button" class="inline-flex items-center gap-1 rounded-md border border-darkborderc bg-transparent px-3 py-1.5 text-sm text-textcolor2 hover:bg-darkbg hover:text-textcolor focus:outline-hidden focus:ring-2 focus:ring-selected transition-colors duration-200"${act({ name: CHAT_BINDING_ACTION.openPresetList })}>${icon('FolderOpenIcon', { size: 14 })}<span>프리셋 관리</span></button></div></div>`
+            ? html`<div class="mb-3 rounded-md border border-darkborderc p-3 flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 flex-1 min-w-0"><span class="${LABEL_CLASS} shrink-0">현재 프리셋</span><select class="flex-1 min-w-0 ${SELECT_CLASS}"${act({ name: CHAT_BINDING_ACTION.selectPreset, event: 'change', value: 'self' })}>${each(presets, (p, i) => html`<option class="${OPT_CLASS}" value="${i}"${i === presetId ? html` selected` : EMPTY}>${p.name || `Preset ${i + 1}`}</option>`)}</select></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" class="${BTN_PRIMARY}"${act({ name: BOTPRESET_ACTION.importPreset })}>${icon('HardDriveUploadIcon', { size: 14 })}<span>프리셋 파일 가져오기</span></button><button type="button" class="${BTN_OUTLINED}"${act({ name: CHAT_BINDING_ACTION.openPresetList })}>${icon('FolderOpenIcon', { size: 14 })}<span>프리셋 관리</span></button></div></div>`
             : EMPTY
 
         const header = mode === 'independent'

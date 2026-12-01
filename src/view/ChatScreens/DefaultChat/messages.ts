@@ -42,7 +42,8 @@ export async function renderChatMessages(ctx: ViewContext, currentCharacter: cha
     const chats = await props.chats!({
         messages: chat.message,
         loadPages: state.loadPages.get(),
-        onReroll: { name: A.reroll },
+        onReroll: { name: A.swipeNext },
+        onRegenerate: { name: A.regenerate },
         unReroll: { name: A.unReroll },
         currentCharacter,
         currentUsername,

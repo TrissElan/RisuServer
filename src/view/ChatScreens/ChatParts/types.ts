@@ -14,7 +14,11 @@ export interface ChatProps {
     rerollIcon?: boolean | 'dynamic'
     role?: string | null
     totalLength?: number
+    // 오른쪽 화살표: 다음 응답 후보로 간다(새 응답을 만들지 않는다)
     onReroll?: ActRef
+    // 재생성 단추: 새 응답을 만든다. 주지 않으면 재생성 단추를 그리지 않는다(첫 메시지 등)
+    onRegenerate?: ActRef
+    // 왼쪽 화살표: 앞 응답 후보로 간다
     unReroll?: ActRef
     character?: simpleCharacterArgument | string | null
     firstMessage?: boolean

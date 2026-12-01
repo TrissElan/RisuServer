@@ -20,6 +20,21 @@ export interface FetchLogStore extends FetchLogRecorder {
 // defaultClientInfo: 서버 자신의 요청처럼 어느 세션의 일도 아닌 기록에 쓰는 값(가장 최근에 쓰인 세션의 것, 없으면 { language: 'en-US', timeZone: 'UTC' })
 export function createFetchLogStore(deps: { clock: Clock, defaultClientInfo: () => DateInfo }): FetchLogStore {
     const fetchLog: FetchLogEntry[] = []
+    // 스트림 응답은 나중에 채운다. 그 사이 다른 기록이 앞에 끼어들어 배열의 위치가 밀리므로, 위치가 아니라 핸들로 그 줄을 찾는다.
+    // 핸들은 응답을 채우면(setFetchLogResponse) 지우고, 그 줄이 배열에서 밀려나도 지운다. 그래서 남는 핸들은 배열에 있는 줄의 수를 넘지 않는다.
+    let nextHandle = 0
+    const byHandle = new Map<number, FetchLogEntry>()
+
+    // 원본: reference/src/ts/globalApi.svelte.ts:932-934 (20줄을 넘으면 가장 오래된 것을 버린다)
+    function dropOldest(): void {
+        const dropped = fetchLog.pop()
+        for (const [handle, entry] of byHandle) {
+            if (entry === dropped) {
+                byHandle.delete(handle)
+                return
+            }
+        }
+    }
 
     function makeRecorder(getClientInfo: () => DateInfo): FetchLogRecorder {
         const date = () => {
@@ -29,7 +44,7 @@ export function createFetchLogStore(deps: { clock: Clock, defaultClientInfo: () 
         return {
             // 원본: reference/src/ts/globalApi.svelte.ts:817-830
             addFetchLog(arg: AddFetchLogArg): number {
-                fetchLog.unshift({
+                const entry: FetchLogEntry = {
                     body: typeof (arg.body) === 'string' ? arg.body : JSON.stringify(arg.body, null, 2),
                     header: JSON.stringify(arg.headers ?? {}, null, 2),
                     response: typeof (arg.response) === 'string' ? arg.response : JSON.stringify(arg.response, null, 2),
@@ -39,8 +54,11 @@ export function createFetchLogStore(deps: { clock: Clock, defaultClientInfo: () 
                     url: arg.url,
                     chatId: arg.chatId,
                     status: arg.status,
-                })
-                return 0
+                }
+                fetchLog.unshift(entry)
+                const handle = nextHandle++
+                byHandle.set(handle, entry)
+                return handle
             },
             // 원본: reference/src/ts/globalApi.svelte.ts:907-936
             addFetchLogInGlobalFetch(response, success, url, arg, status) {
@@ -68,14 +86,17 @@ export function createFetchLogStore(deps: { clock: Clock, defaultClientInfo: () 
                     })
                 }
                 if (fetchLog.length > 20) {
-                    fetchLog.pop()
+                    dropOldest()
                 }
             },
             // 원본: reference/src/ts/globalApi.svelte.ts:1669-1679 (fetchLog[index].response = text)
-            setFetchLogResponse(index, response) {
-                const entry = fetchLog[index]
+            // 원본은 위치(늘 0)로 찾아, 그 사이 다른 기록이 끼어들면 엉뚱한 줄을 고친다. 여기서는 addFetchLog 가 준 핸들의 줄만 고친다.
+            // 이미 채웠거나 밀려난 줄의 핸들이면 아무것도 하지 않는다.
+            setFetchLogResponse(handle, response) {
+                const entry = byHandle.get(handle)
                 if (entry) {
                     entry.response = response
+                    byHandle.delete(handle)
                 }
             },
         }

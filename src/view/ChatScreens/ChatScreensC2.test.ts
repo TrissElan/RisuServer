@@ -232,13 +232,33 @@ describe('Chat', () => {
             ...baseProps,
             rerollIcon: true,
             onReroll: { name: 'test#onReroll' },
+            onRegenerate: { name: 'test#onRegenerate' },
             unReroll: { name: 'test#unReroll' },
         }, t.ctx)).html
         expect(out).toContain('data-act="test#onReroll"')
+        expect(out).toContain('data-act="test#onRegenerate"')
         expect(out).toContain('data-act="test#unReroll"')
+        const regenBtn = out.match(/<button[^>]*button-icon-regenerate[^>]*>/)?.[0] ?? ''
+        expect(regenBtn).toContain('test#onRegenerate')
         const rerollBtn = out.match(/<button[^>]*button-icon-reroll[^>]*>/)?.[0] ?? ''
         expect(rerollBtn).toContain('test#onReroll')
         expect(rerollBtn).not.toContain('removeMessage')
+    })
+
+    it('스와이프가 꺼져 있으면 화살표 없이 재생성 단추 하나만 그리고 onRegenerate 를 부른다. onRegenerate 가 없으면 그리지 않는다', async () => {
+        const t = setup({ swipe: false })
+        const props = { ...baseProps, rerollIcon: true, onReroll: { name: 'test#onReroll' }, unReroll: { name: 'test#unReroll' } }
+        const out = (await Chat({ ...props, onRegenerate: { name: 'test#onRegenerate' } }, t.ctx)).html
+        const rerollBtn = out.match(/<button[^>]*button-icon-reroll[^>]*>/)?.[0] ?? ''
+        expect(rerollBtn).toContain('data-act="test#onRegenerate"')
+        expect(out).not.toContain('button-icon-unreroll')
+        expect(out).not.toContain('button-icon-regenerate')
+        expect(out).not.toContain('test#onReroll')
+        expect(out).not.toContain('test#unReroll')
+
+        const none = (await Chat(props, t.ctx)).html
+        expect(none).not.toContain('button-icon-reroll')
+        expect(none).not.toContain('test#onReroll')
     })
 
     it('놀이터 캐릭터의 senderIcon 은 rounded 일 때 rounded-md 와 rounded-full 을 모두 단다', async () => {

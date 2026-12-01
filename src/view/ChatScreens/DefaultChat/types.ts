@@ -8,6 +8,7 @@ export interface ChatsViewProps {
     messages: Message[]
     loadPages: number
     onReroll: ActRef
+    onRegenerate?: ActRef
     unReroll: ActRef
     currentCharacter: character | groupChat
     currentUsername: string

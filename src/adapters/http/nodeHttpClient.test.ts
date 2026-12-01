@@ -372,13 +372,77 @@ describe('fetchNative: 직접 보내는 길(globalApi.svelte.ts:2162-2168)', () 
         expect(s.requests.map((r) => r.body.toString())).toEqual(['b+kind', 'b', 'raw'])
     })
 
-    it('요청 기록: logFetch 가 거짓이 아니면 본문·머리·주소를 남긴다', async () => {
-        const s = await serve((_req, res) => { res.writeHead(200); res.end('x') })
+    it('요청 기록: logFetch 가 거짓이 아니면 본문·머리·주소를 남기고, 스트림 완료 뒤 실제 응답 본문을 기록한다', async () => {
+        const s = await serve((_req, res) => { res.writeHead(200); res.end('data: hello\n\n') })
         const { rec, calls } = recorder()
         const c = client({ fetchLog: rec })
-        await c.fetchNative(`${s.origin}/`, { body: '{"k":1}', headers: { h: '1' }, chatId: 'z' })
+        const res = await c.fetchNative(`${s.origin}/`, { body: '{"k":1}', headers: { h: '1' }, chatId: 'z' })
+        expect(await res.text()).toBe('data: hello\n\n')
         await c.fetchNative(`${s.origin}/`, { body: '{}', logFetch: false })
         expect(calls.added).toEqual([{ body: '{"k":1}', headers: { h: '1' }, response: 'Streamed Fetch', success: true, url: `${s.origin}/`, resType: 'stream', chatId: 'z' }])
+        expect(calls.responses).toEqual([{ index: 0, response: 'data: hello\n\n' }])
+    })
+
+    it('요청 기록: 사설망 proxyFetch 스트림 응답도 Streamed Fetch 대신 실제 수신 본문을 기록한다', async () => {
+        const s = await serve((_req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('event: message\ndata: {"ok":true}\n\n') })
+        const { rec, calls } = recorder()
+        const c = client({ fetchLog: rec })
+        const res = await c.fetchNative(`${s.origin}/v1/messages`, { networkRoute: 'local_network', body: '{"k":1}', chatId: 'p1' })
+        expect(await res.text()).toBe('event: message\ndata: {"ok":true}\n\n')
+        expect(calls.responses).toEqual([{ index: 0, response: 'event: message\ndata: {"ok":true}\n\n' }])
+    })
+
+    it('요청 기록: 그림·소리·바이트 응답은 본문을 기록하지 않고 바이트는 그대로 준다', async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00, 0xfe])
+        for (const type of ['image/png', 'audio/mpeg', 'application/octet-stream']) {
+            const s = await serve((_req, res) => { res.writeHead(200, { 'content-type': type }); res.end(png) })
+            const { rec, calls } = recorder()
+            const res = await client({ fetchLog: rec }).fetchNative(`${s.origin}/`, { body: '{}' })
+            expect(Array.from(new Uint8Array(await res.arrayBuffer()))).toEqual(Array.from(png))
+            expect(calls.added).toHaveLength(1)
+            expect(calls.responses).toEqual([])
+        }
+    })
+
+    it('요청 기록: JSON 계열과 Content-Type 이 없는 응답은 기록한다', async () => {
+        for (const type of ['application/json; charset=utf-8', 'application/vnd.api+json', undefined]) {
+            const s = await serve((_req, res) => { res.writeHead(200, type ? { 'content-type': type } : {}); res.end('{"a":1}') })
+            const { rec, calls } = recorder()
+            const res = await client({ fetchLog: rec }).fetchNative(`${s.origin}/`, { body: '{}' })
+            expect(await res.text()).toBe('{"a":1}')
+            expect(calls.responses).toEqual([{ index: 0, response: '{"a":1}' }])
+        }
+    })
+
+    it('요청 기록: 소비자가 읽다가 cancel 하면 그때까지 읽은 글만 기록하고 바깥 연결도 끊는다', async () => {
+        let closed!: () => void
+        const upstreamClosed = new Promise<void>((resolve) => { closed = resolve })
+        const s = await serve((_req, res) => {
+            res.on('close', closed)
+            res.writeHead(200, { 'content-type': 'text/event-stream' })
+            res.write('data: first\n\n')
+            // 끝내지 않는다: 소비자가 끊어야 닫힌다
+        })
+        const { rec, calls } = recorder()
+        const res = await client({ fetchLog: rec }).fetchNative(`${s.origin}/`, { body: '{}' })
+        const reader = res.body!.getReader()
+        const first = await reader.read()
+        expect(new TextDecoder().decode(first.value)).toBe('data: first\n\n')
+        expect(calls.responses).toEqual([])
+        await reader.cancel()
+        expect(calls.responses).toEqual([{ index: 0, response: 'data: first\n\n' }])
+        await upstreamClosed
+    })
+
+    it('요청 기록: 상한(512KB 글자)을 넘는 응답은 잘라 기록하고 잘림 표시를 붙인다. 소비자는 전부 받는다', async () => {
+        const limit = 512 * 1024
+        const body = 'a'.repeat(limit + 1000)
+        const s = await serve((_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(body) })
+        const { rec, calls } = recorder()
+        const res = await client({ fetchLog: rec }).fetchNative(`${s.origin}/`, { body: '{}' })
+        expect((await res.text()).length).toBe(limit + 1000)
+        expect(calls.responses).toHaveLength(1)
+        expect(calls.responses[0].response).toBe(`${'a'.repeat(limit)}\n[truncated]`)
     })
 
     it('requestTimeoutMs 는 머리가 올 때까지만 지킨다', async () => {

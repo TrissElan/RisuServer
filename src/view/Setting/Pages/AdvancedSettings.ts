@@ -18,5 +18,5 @@ export const AdvancedSettings: Component = async (_props, ctx) => {
         await btn(UA.loadInternalBackup, language.loadInternalBackup),
         await btn(UA.cleanColdStorage, language.cleanColdStorage),
     ]
-    return html`${body}<section class="mt-6 pt-4 border-t border-darkborderc flex flex-col"><h3 class="text-lg font-bold text-textcolor mb-1">백업 및 데이터 관리</h3><p class="text-xs text-textcolor2 mb-2">로컬 백업 저장·복원 및 미사용 보관 데이터를 정리합니다.</p>${backupButtons.flatMap((b, i) => (i === 0 ? [b] : [' ', b]))}</section>`
+    return html`${body}<section class="mt-6 pt-4 border-t border-darkborderc flex flex-col"><h3 class="text-base font-semibold text-textcolor mb-1">백업 및 데이터 관리</h3><p class="text-xs text-textcolor2 mb-2">로컬 백업 저장·복원 및 미사용 보관 데이터를 정리합니다.</p>${backupButtons.flatMap((b, i) => (i === 0 ? [b] : [' ', b]))}</section>`
 }

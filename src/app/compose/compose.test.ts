@@ -107,6 +107,33 @@ describe('요청 기록', () => {
         store.setFetchLogResponse(0, 'later')
         expect(store.getFetchLogs()[0].response).toBe('later')
     })
+
+    it('스트리밍 중 다른 요청이 끼어들어 배열 순서가 밀려도 원래 로그의 응답을 정확히 갱신한다', () => {
+        const store = createFetchLogStore({ clock: createClock(), defaultClientInfo })
+        const chatHandle = store.addFetchLog({ body: '{}', response: 'Streamed Fetch', success: true, url: 'chat-url', resType: 'stream', chatId: 'chat-1' })
+        store.addFetchLog({ body: '{}', response: 'other', success: true, url: 'other-url', chatId: 'other-1' })
+        store.setFetchLogResponse(chatHandle, 'data: real response\n\n')
+        expect(store.getFetchData('chat-1')?.response).toBe('data: real response\n\n')
+        expect(store.getFetchData('other-1')?.response).toBe('other')
+    })
+
+    it('핸들은 응답을 한 번 채우면 끝나고, 줄이 배열에서 밀려나도 끝난다(다른 줄을 고치지 않는다)', () => {
+        const store = createFetchLogStore({ clock: createClock(), defaultClientInfo })
+        const done = store.addFetchLog({ body: '{}', response: 'Streamed Fetch', success: true, url: 'done', resType: 'stream' })
+        store.setFetchLogResponse(done, 'first')
+        store.setFetchLogResponse(done, 'second')
+        expect(store.getFetchLogs()[0].response).toBe('first')
+
+        const evicted = store.addFetchLog({ body: '{}', response: 'Streamed Fetch', success: true, url: 'evicted', resType: 'stream' })
+        // 가장 오래된 줄부터 하나씩 버려진다: 'done', 'evicted' 순으로 밀려난다
+        for (let i = 0; i < 21; i++) {
+            store.addFetchLogInGlobalFetch({ i }, true, `url${i}`, { body: {} } as never, 200)
+        }
+        expect(store.getFetchLogs().some((l) => l.url === 'evicted')).toBe(false)
+        const before = store.getFetchLogs().map((l) => l.response)
+        store.setFetchLogResponse(evicted, 'late')
+        expect(store.getFetchLogs().map((l) => l.response)).toEqual(before)
+    })
 })
 
 describe('요청 기록의 시각 글', () => {

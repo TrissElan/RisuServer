@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NOT_MOVED_PREFIX, dep, html } from '../core'
 import { createTestView } from '../core/view.testkit'
+import { mainMenuLocalState } from '../../app/actions/UI/MainMenuActions'
 import { Accordion } from './Accordion'
 import { ThreeDLoader } from './3DLoader'
 import { BaseRoundedButton } from './BaseRoundedButton'
@@ -295,6 +296,60 @@ describe('MainMenu', () => {
         expect(got).toContain('RisuRealm')
         expect(got).toContain('data-act-visible="lib/UI/MainMenu.svelte#loadRealm"')
         expect(got).toContain('href="/"')
+    })
+
+    // RisuRealm 화면에 카드 목록을 넣어 그린다.
+    async function renderRealm(db: Record<string, unknown>, prepare: (st: ReturnType<typeof mainMenuLocalState>) => void = () => {}) {
+        const t = createTestView({ db: { hideRealm: false, ...db } })
+        t.session.stores.OpenRealmStore.set(true)
+        const st = mainMenuLocalState(t.session.local)
+        st.realmLoaded.set(true)
+        st.realmCards.set([
+            { id: 'a', name: 'Alpha', img: 'img-a', desc: 'desc a', tags: ['t1'] },
+            { id: 'b', name: 'Beta', img: 'img-b', desc: 'desc b' },
+        ] as never)
+        prepare(st)
+        return { t, st, html: body((await MainMenu({}, t.ctx)).html) }
+    }
+
+    it('RisuRealm 카드: 여는 단추와 가져오기 단추가 형제이고 단추 안에 단추가 없다', async () => {
+        const { html: got } = await renderRealm({})
+        const buttons = got.match(/<button\b[\s\S]*?<\/button>/g) ?? []
+        for (const b of buttons) {
+            expect(b.slice(1)).not.toContain('<button')
+        }
+        const open = buttons.filter((b) => b.includes('data-act="lib/UI/MainMenu.svelte#openRealmDetail"'))
+        expect(open).toHaveLength(2)
+        expect(open[0]).toContain('data-args="{&quot;id&quot;:&quot;a&quot;}"')
+        expect(open[0]).toContain('Alpha')
+        expect(open[0]).not.toContain('downloadRealmCard')
+        expect(buttons.filter((b) => b.includes('data-act="lib/UI/MainMenu.svelte#downloadRealmCard"'))).toHaveLength(2)
+        expect(got).not.toContain('role="button"')
+    })
+
+    it('RisuRealm 목록 썸네일은 hideAllImages 를 따른다', async () => {
+        expect((await renderRealm({})).html).toContain('resource/img-a')
+        const hidden = (await renderRealm({ hideAllImages: true })).html
+        expect(hidden).not.toContain('resource/img-a')
+        expect(hidden).not.toContain('<img')
+    })
+
+    it('RisuRealm 상세 창: 열린 카드 id 를 목록에서 찾아 그리고, Esc(dockeydown)·X·바깥 누르기로 닫는다. 목록에 없는 id 면 그리지 않는다', async () => {
+        expect((await renderRealm({})).html).not.toContain('role="dialog"')
+        const { html: got } = await renderRealm({}, (st) => st.realmOpenedCardId.set('b'))
+        const dialog = got.slice(got.indexOf('role="dialog"'))
+        expect(dialog).toContain('aria-label="Beta"')
+        expect(dialog).toContain('data-act-dockeydown="lib/UI/MainMenu.svelte#closeRealmDetail"')
+        expect(dialog).toContain('data-key-dockeydown="Escape"')
+        expect(dialog.match(/data-act="lib\/UI\/MainMenu\.svelte#closeRealmDetail"/g)).toHaveLength(2)
+        expect(dialog).toContain('&quot;instance&quot;:&quot;realm-popup&quot;')
+        expect((await renderRealm({}, (st) => st.realmOpenedCardId.set('gone'))).html).not.toContain('role="dialog"')
+    })
+
+    it('RisuRealm 빈 목록의 다시 불러오기는 reloadRealm 을 부른다(정렬을 바꾸는 searchRealm 이 아니다)', async () => {
+        const { html: got } = await renderRealm({}, (st) => st.realmCards.set([]))
+        const reload = got.match(/<button[^>]*>다시 불러오기<\/button>/)?.[0] ?? ''
+        expect(reload).toContain('data-act="lib/UI/MainMenu.svelte#reloadRealm"')
     })
 
     it('영역은 OpenRealmStore 와 hideRealm 이 바뀔 때 다시 그려진다', async () => {

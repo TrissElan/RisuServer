@@ -40,6 +40,7 @@ export async function renderChatMenu(ctx: ViewContext, currentCharacter: charact
     }${row(A.screenShot, html`${icon('CameraIcon')}<span class="ml-2">${ctx.language.screenshot}</span>`, { detach: true })}${row(A.postFileFromMenu, html`${icon('ImagePlusIcon')}<span class="ml-2">${ctx.language.postFile}</span>`)}${row(A.toggleAutoSuggestions, html`${icon('ReplyIcon')}<span class="ml-2">${ctx.language.autoSuggest}</span>`, { className: db.useAutoSuggestions ? 'text-green-500' : 'lg:hover:text-green-500' })}${row(A.openModuleList, html`${icon('PackageIcon')}<span class="ml-2">${ctx.language.modules}</span>`, { args: { ref: refArg(props.openModuleList) } })}${
         when(getActiveOnboarding(currentCharacter), () => row(A.openOnboarding, html`${icon('CompassIcon')}<span class="ml-2">${ctx.language.onboarding}</span>`, { args: { closeMenu: true } }))
     }${
-        when(db.sideMenuRerollButton, () => row(A.reroll, html`${icon('RefreshCcwIcon')}<span class="ml-2">${ctx.language.reroll}</span>`, { detach: true }))
+        // 메시지 우하단의 재생성 단추와 같은 동작이다(후보 이동 없이 새 응답을 만든다. AGENTS.md 바꾸는 기능 > 재생성과 응답 후보 이동).
+        when(db.sideMenuRerollButton, () => row(A.regenerate,html`${icon('RefreshCcwIcon')}<span class="ml-2">${ctx.language.reroll}</span>`, { detach: true }))
     }</div>`
 }

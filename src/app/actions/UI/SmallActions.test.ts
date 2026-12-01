@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ACCORDION_ACTION, accordionLocalState } from './AccordionActions'
-import { MAIN_MENU_ACTION } from './MainMenuActions'
+import type { Database } from '../../../domain/database'
+import type { hubType } from '../../realm/hubTypes'
+import { multiLangDisplayState } from './GUI/MultiLangDisplayActions'
+import { MAIN_MENU_ACTION, REALM_DETAIL_LANG_INSTANCE, mainMenuLocalState, registerMainMenuActions } from './MainMenuActions'
 import { POPUP_BUTTON_ACTION, decodePopupContent, registerPopupButtonActions } from './PopupButtonActions'
 import { POPUP_LIST_ACTION, registerPopupListActions } from './PopupListActions'
 import { TITLE_ACTION, titleLocalState } from './TitleActions'
@@ -148,6 +151,96 @@ describe('MainMenu 동작', () => {
         await t.run(MAIN_MENU_ACTION.closeRealm, null)
         expect(t.session.stores.OpenRealmStore.get()).toBe(false)
     })
+
+    // RisuRealm 목록 조회를 손으로 끝낼 수 있는 틀. 조회마다 { arg, resolve, reject } 가 calls 에 쌓인다.
+    function setupRealm() {
+        const calls: { arg: { search: string, page: number, nsfw: boolean, sort: string }, resolve: (cards: hubType[]) => void, reject: (error: Error) => void }[] = []
+        const t = setupUiMainActions({
+            register: (registry) => registerMainMenuActions(registry, {
+                getDatabase: () => ({ characters: [] }) as unknown as Database,
+                ids: { uuid: () => 'id' } as never,
+                logger: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} } as never,
+                importCharacterFiles: async () => {},
+                selectCharacter: async () => {},
+                fetchRealmList: (_session, arg) => new Promise<hubType[]>((resolve, reject) => { calls.push({ arg, resolve, reject }) }),
+                downloadRealmCard: async () => {},
+            }),
+        })
+        return { t, calls, st: mainMenuLocalState(t.session.local) }
+    }
+    const card = (id: string) => ({ id, name: id }) as unknown as hubType
+
+    it('목록 조회가 겹치면 마지막 조회의 결과와 로딩 해제만 반영한다', async () => {
+        const { t, calls, st } = setupRealm()
+        const first = t.run(MAIN_MENU_ACTION.setRealmSort, null, 'trending')
+        const second = t.run(MAIN_MENU_ACTION.setRealmSort, null, 'downloads')
+        expect(calls.map((c) => c.arg.sort)).toEqual(['trending', 'downloads'])
+
+        // 나중 조회가 먼저 끝난다
+        calls[1].resolve([card('new')])
+        await second
+        expect(st.realmCards.get().map((c) => c.id)).toEqual(['new'])
+        expect(st.realmLoading.get()).toBe(false)
+
+        // 먼저 보낸 조회가 늦게 끝나도 목록·오류·로딩을 건드리지 않는다
+        calls[0].resolve([card('old')])
+        await first
+        expect(st.realmCards.get().map((c) => c.id)).toEqual(['new'])
+        expect(st.realmLoading.get()).toBe(false)
+
+        // 늦게 실패한 옛 조회의 오류도 버린다. 새 조회가 아직 도는 동안 로딩은 켜져 있다
+        const third = t.run(MAIN_MENU_ACTION.reloadRealm, null)
+        const fourth = t.run(MAIN_MENU_ACTION.reloadRealm, null)
+        calls[2].reject(new Error('old failure'))
+        await third
+        expect(st.realmError.get()).toBe('')
+        expect(st.realmLoading.get()).toBe(true)
+        calls[3].resolve([card('latest')])
+        await fourth
+        expect(st.realmCards.get().map((c) => c.id)).toEqual(['latest'])
+        expect(st.realmLoading.get()).toBe(false)
+    })
+
+    it('reloadRealm 은 검색어·정렬·쪽을 그대로 두고 다시 받는다', async () => {
+        const { t, calls, st } = setupRealm()
+        st.realmSearch.set('cat')
+        st.realmSort.set('recommended')
+        st.realmPage.set(3)
+        const run = t.run(MAIN_MENU_ACTION.reloadRealm, null)
+        expect(calls[0].arg).toEqual({ search: 'cat', page: 3, nsfw: false, sort: 'recommended' })
+        calls[0].resolve([])
+        await run
+        expect([st.realmSort.get(), st.realmPage.get()]).toEqual(['recommended', 3])
+    })
+
+    it('상세 창은 카드 id 만 적고, 닫기·목록 다시 받기·화면 떠나기에서 닫힌다', async () => {
+        const { t, calls, st } = setupRealm()
+        const lang = multiLangDisplayState(t.session.local, REALM_DETAIL_LANG_INSTANCE).selection
+        await t.run(MAIN_MENU_ACTION.openRealmDetail, { id: 'a' })
+        expect(st.realmOpenedCardId.get()).toBe('a')
+        await t.run(MAIN_MENU_ACTION.closeRealmDetail, null)
+        expect(st.realmOpenedCardId.get()).toBeNull()
+
+        // 다른 카드를 열면 앞 카드에서 고른 설명 언어를 버린다
+        await t.run(MAIN_MENU_ACTION.openRealmDetail, { id: 'a' })
+        lang.set({ lang: 'ko', forDefault: 'en' })
+        await t.run(MAIN_MENU_ACTION.openRealmDetail, { id: 'b' })
+        expect(st.realmOpenedCardId.get()).toBe('b')
+        expect(lang.get()).toBeNull()
+
+        // 목록을 다시 받으면 닫힌다
+        const run = t.run(MAIN_MENU_ACTION.realmPageNext, null)
+        expect(st.realmOpenedCardId.get()).toBeNull()
+        calls[0].resolve([])
+        await run
+
+        // 화면을 떠나면 닫힌다
+        t.session.stores.OpenRealmStore.set(true)
+        await t.run(MAIN_MENU_ACTION.openRealmDetail, { id: 'a' })
+        await t.run(MAIN_MENU_ACTION.closeRealm, null)
+        expect(st.realmOpenedCardId.get()).toBeNull()
+        expect(t.session.stores.OpenRealmStore.get()).toBe(false)
+    })
 })
 
 describe('Title 동작', () => {
@@ -215,13 +308,16 @@ describe('registerUiMainActions', () => {
         expect(registry.names().sort()).toEqual([
             'lib/UI/Accordion.svelte#toggle',
             'lib/UI/MainMenu.svelte#closeRealm',
+            'lib/UI/MainMenu.svelte#closeRealmDetail',
             'lib/UI/MainMenu.svelte#createCharacter',
             'lib/UI/MainMenu.svelte#downloadRealmCard',
             'lib/UI/MainMenu.svelte#importCharacter',
             'lib/UI/MainMenu.svelte#loadRealm',
             'lib/UI/MainMenu.svelte#openRealm',
+            'lib/UI/MainMenu.svelte#openRealmDetail',
             'lib/UI/MainMenu.svelte#realmPageNext',
             'lib/UI/MainMenu.svelte#realmPagePrev',
+            'lib/UI/MainMenu.svelte#reloadRealm',
             'lib/UI/MainMenu.svelte#searchRealm',
             'lib/UI/MainMenu.svelte#setHomeSearch',
             'lib/UI/MainMenu.svelte#setHomeSort',

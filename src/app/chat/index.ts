@@ -31,6 +31,8 @@ export interface ChatUseCases {
     // 메뉴의 '이어 쓰기' 항목(원본 DefaultChatScreen.svelte:934-939 의 조건을 거친다)
     continueFromMenu(): Promise<void>
     reroll(): Promise<void>
+    swipeNext(): Promise<void>
+    regenerate(): Promise<void>
     unReroll(): Promise<void>
     abortChat(): void
     runAutoMode(): Promise<void>
@@ -114,6 +116,8 @@ export function createChatUseCases(deps: ChatUseCaseDeps): ChatUseCases {
         sendContinue: () => send.sendContinue(ctx),
         continueFromMenu: () => send.continueFromMenu(ctx),
         reroll: () => send.reroll(ctx),
+        swipeNext: () => send.swipeNext(ctx),
+        regenerate: () => send.regenerate(ctx),
         unReroll: () => send.unReroll(ctx),
         abortChat: () => send.abortChat(ctx),
         runAutoMode: () => send.runAutoMode(ctx),

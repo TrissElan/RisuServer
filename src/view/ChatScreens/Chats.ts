@@ -15,6 +15,7 @@ export interface ChatsProps {
     messages: Message[]
     currentCharacter: character | groupChat
     onReroll: ActRef
+    onRegenerate?: ActRef
     unReroll: ActRef
     currentUsername: string
     userIcon: string | undefined
@@ -60,6 +61,7 @@ export const Chats = async (props: ChatsProps, ctx: ViewContext): Promise<Html> 
             totalLength: messages.length,
             img: message.role === 'user' ? userImage : charImage,
             onReroll: props.onReroll,
+            onRegenerate: props.onRegenerate,
             unReroll: props.unReroll,
             rerollIcon: 'dynamic',
             character: simpleChar,

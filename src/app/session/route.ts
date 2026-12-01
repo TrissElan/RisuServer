@@ -6,6 +6,7 @@
 //   /realm                → RisuRealm 검색·다운로드·자동 가져오기 화면
 //   /settings             → 설정 화면
 import type { Database } from '../../domain/database'
+import { closeRealmScreen } from '../actions/UI/MainMenuActions'
 import type { Session } from './session'
 
 export type AppRoute =
@@ -51,14 +52,14 @@ export function parseAppRoute(pathname: string): AppRoute | null {
     return null
 }
 
-// 해석된 앱 경로를 세션의 화면 스토어에 반영한다.
+// 해석된 앱 경로를 세션의 화면 스토어에 반영한다. RisuRealm 이 아닌 곳으로 가면 RisuRealm 화면을 떠난다(상세 창도 닫힌다).
 // 원본에는 없다(AGENTS.md 바꾸는 기능 > 화면 탐색 및 URL 라우팅).
 export function applyAppRouteToSession(session: Session, db: Database, route: AppRoute): void {
     const stores = session.stores
     switch (route.kind) {
         case 'home':
             stores.settingsOpen.set(false)
-            stores.OpenRealmStore.set(false)
+            closeRealmScreen(session)
             stores.hypaV3ModalOpen.set(false)
             stores.CustomGUISettingMenuStore.set(false)
             stores.selectedCharID.set(-1)
@@ -71,7 +72,7 @@ export function applyAppRouteToSession(session: Session, db: Database, route: Ap
             stores.OpenRealmStore.set(true)
             return
         case 'settings':
-            stores.OpenRealmStore.set(false)
+            closeRealmScreen(session)
             stores.hypaV3ModalOpen.set(false)
             stores.CustomGUISettingMenuStore.set(false)
             stores.settingsOpen.set(true)
@@ -80,7 +81,7 @@ export function applyAppRouteToSession(session: Session, db: Database, route: Ap
         case 'memory': {
             const idx = (db.characters ?? []).findIndex((c) => c.chaId === route.chaId)
             stores.settingsOpen.set(false)
-            stores.OpenRealmStore.set(false)
+            closeRealmScreen(session)
             stores.CustomGUISettingMenuStore.set(false)
             if (idx < 0) {
                 stores.hypaV3ModalOpen.set(false)

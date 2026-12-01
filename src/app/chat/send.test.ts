@@ -195,6 +195,39 @@ describe('다시 만들기와 되돌리기', () => {
         expect(e.messages()[1].data).toBe('alt-1')
         expect(e.ai.calls).toHaveLength(0)
     })
+
+    it('swipeNext 는 끝에서 새 AI 재생성 요청을 보내지 않고, regenerate 만 새 응답을 생성한다', async () => {
+        const e = createChatTestEnv({ characters: [testChar('Alice', [userMsg('q'), charMsg('first')])] })
+        // 후보가 없을 때 swipeNext 는 AI 요청을 보내지 않는다
+        await e.use.swipeNext()
+        expect(e.ai.calls).toHaveLength(0)
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'first'])
+
+        // regenerate 로 새 응답을 생성한다
+        e.ai.plan.answers.push('second')
+        await e.use.regenerate()
+        expect(e.ai.calls).toHaveLength(1)
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'second'])
+
+        // unReroll → swipeNext 로 후보 사이만 이동한다
+        await e.use.unReroll()
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'first'])
+        await e.use.swipeNext()
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'second'])
+        expect(e.ai.calls).toHaveLength(1)
+
+        // 맨 끝에서 swipeNext 를 다시 불러도 추가 재생성 요청이 나가지 않는다
+        await e.use.swipeNext()
+        expect(e.ai.calls).toHaveLength(1)
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'second'])
+
+        // 이전 후보를 보는 중에 regenerate 를 부르면 새 응답을 바로 생성한다
+        await e.use.unReroll()
+        e.ai.plan.answers.push('third')
+        await e.use.regenerate()
+        expect(e.ai.calls).toHaveLength(2)
+        expect(e.messages().map((m) => m.data)).toEqual(['q', 'third'])
+    })
 })
 
 describe('멈추기', () => {

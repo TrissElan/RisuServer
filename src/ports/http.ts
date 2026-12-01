@@ -75,12 +75,14 @@ export interface AddFetchLogArg {
 
 // 요청 기록을 받는 곳. 원본은 모듈 전역 배열 fetchLog 였다. 이 기록을 보관하고 보여 주는 쪽이 구현한다.
 export interface FetchLogRecorder {
-    // 원본: reference/src/ts/globalApi.svelte.ts:807-829 (돌려주는 값은 기록의 위치)
+    // 원본: reference/src/ts/globalApi.svelte.ts:807-829
+    // 돌려주는 값은 그 줄의 핸들이다(setFetchLogResponse 에 넘긴다). 원본은 위치(늘 0)를 돌려주지만, 스트림이 끝나기 전에 다른 기록이 앞에 끼어들면 위치가 밀린다.
     addFetchLog(arg: AddFetchLogArg): number
     // 원본: reference/src/ts/globalApi.svelte.ts:907-936 (addFetchLogInGlobalFetch. 20줄을 넘으면 오래된 것을 버린다)
     addFetchLogInGlobalFetch(response: any, success: boolean, url: string, arg: GlobalFetchArgs, status?: number): void
     // 원본: reference/src/ts/globalApi.svelte.ts:1669-1679 (pipeFetchLog 의 fetchLog[index].response = text)
-    setFetchLogResponse(index: number, response: string): void
+    // addFetchLog 가 준 핸들의 줄에 스트림 응답 글을 채운다. 핸들 하나에 한 번만 부른다(채운 뒤 그 핸들은 끝난다). 이미 버려진 줄의 핸들이면 아무 일도 없다.
+    setFetchLogResponse(handle: number, response: string): void
 }
 
 // 원본: reference/src/ts/stores.svelte.ts:145-148 (bodyIntercepterStore 의 한 칸. 플러그인이 등록한다)

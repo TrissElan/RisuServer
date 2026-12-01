@@ -109,7 +109,11 @@ function renderTranslationButton(props: ChatProps, ctx: ViewContext, state: Chat
     return html`${parts}`
 }
 
-// 원본: 914-932 (rerolls 스니펫). 원본은 onclick={unReroll} / onclick={onReroll} 로 부모가 준 콜백을 부른다.
+// 원본: 914-932 (rerolls 스니펫).
+// 원본과 다른 점(AGENTS.md 바꾸는 기능 > 재생성과 응답 후보 이동): 원본의 오른쪽 화살표(onReroll)는 다음 후보가 없으면 새 응답을 만든다.
+// 여기서는 일을 둘로 나눈다. 화살표(unReroll, onReroll)는 이미 있는 후보 사이만 오가고, 새 응답은 재생성 단추(onRegenerate)만 만든다.
+//   - 스와이프가 켜져 있거나 첫 메시지(altGreeting)이면: [재생성 단추] 왼쪽 화살표, (쪽 표시), 오른쪽 화살표. 재생성 단추는 부모가 onRegenerate 를 준 자리에만 있다(첫 메시지에는 주지 않는다).
+//   - 스와이프가 꺼져 있으면 화살표가 없으므로 재생성 단추 하나다(원본도 단추 하나다). 부모가 onRegenerate 를 주지 않았으면 그리지 않는다.
 function renderRerolls(props: ChatProps, ctx: ViewContext, _state: ChatState): Html {
     const rerollIcon = props.rerollIcon ?? false
     const altGreeting = props.altGreeting ?? false
@@ -118,17 +122,21 @@ function renderRerolls(props: ChatProps, ctx: ViewContext, _state: ChatState): H
     if (!rerollIcon && !altGreeting) return EMPTY
 
     const dyna = { 'dyna-icon': rerollIcon === 'dynamic' }
-    const onReroll = props.onReroll ? act({ ...props.onReroll }) : ''
-    const unReroll = props.unReroll ? act({ ...props.unReroll }) : ''
+    // 재생성 단추. 스와이프가 꺼져 있을 때의 단추 하나는 원본의 그 단추 자리라 원본 class(button-icon-reroll)를 쓴다.
+    const regenerateButton = (iconClass: string): Html => props.onRegenerate
+        ? html`<button type="button" title="${ctx.language.reroll}"${classAttr(`flex items-center hover:text-blue-500 transition-colors ${iconClass}`, dyna)}${act({ ...props.onRegenerate, detach: true })}>${icon('RefreshCcwIcon', { size: 20 })}</button>`
+        : EMPTY
 
-    if (db.swipe || altGreeting) {
-        const pages = props.firstMessage && db.swipe && db.showFirstMessagePages
-            ? html`<span class="flex items-center text-xs text-textcolor2">${props.currentPage ?? 1}/${props.totalPages ?? 1}</span>`
-            : EMPTY
-        return html`<button${classAttr('flex items-center hover:text-blue-500 transition-colors button-icon-unreroll', dyna)}${unReroll}>${icon('ArrowLeft', { size: 22 })}</button>${pages}<button${classAttr('flex items-center hover:text-blue-500 transition-colors button-icon-reroll', dyna)}${onReroll}>${icon('ArrowRight', { size: 22 })}</button>`
+    if (!db.swipe && !altGreeting) {
+        return regenerateButton('button-icon-reroll')
     }
 
-    return html`<button${classAttr('flex items-center hover:text-blue-500 transition-colors button-icon-reroll', dyna)}${onReroll}>${icon('RefreshCcwIcon', { size: 20 })}</button>`
+    const onReroll = props.onReroll ? act({ ...props.onReroll }) : ''
+    const unReroll = props.unReroll ? act({ ...props.unReroll }) : ''
+    const pages = props.firstMessage && db.swipe && db.showFirstMessagePages
+        ? html`<span class="flex items-center text-xs text-textcolor2">${props.currentPage ?? 1}/${props.totalPages ?? 1}</span>`
+        : EMPTY
+    return html`${regenerateButton('button-icon-regenerate')}<button type="button"${classAttr('flex items-center hover:text-blue-500 transition-colors button-icon-unreroll', dyna)}${unReroll}>${icon('ArrowLeft', { size: 22 })}</button>${pages}<button type="button"${classAttr('flex items-center hover:text-blue-500 transition-colors button-icon-reroll', dyna)}${onReroll}>${icon('ArrowRight', { size: 22 })}</button>`
 }
 
 // 원본: 934-1006 (minorIconButtonsBody 스니펫). PopupButton 의 창 내용으로 쓰므로 내보낸다.

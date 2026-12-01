@@ -26,18 +26,27 @@ export async function continueFromMenu(ctx: ChatCtx): Promise<void> {
     return sendContinue(ctx)
 }
 
-// 원본: DefaultChatScreen.svelte:145-217
-export async function sendMain(ctx: ChatCtx, continueResponse: boolean): Promise<void> {
+// 보내기·다시 만들기·후보 이동의 공통 앞머리(원본: DefaultChatScreen.svelte:147-153, 220-226, 275-281 에 같은 글이 되풀이된다).
+// 채팅이 진행 중이면 거짓을 돌려준다(부른 쪽은 아무것도 하지 않는다). 지난번과 다른 캐릭터면 응답 후보를 비운다.
+function beginChatAction(ctx: ChatCtx): boolean {
     const { deps, rt } = ctx
-    const stores = deps.session.stores
-    const st = ctx.screen()
-    const selectedChar = ctx.selectedCharID()
-    if (stores.doingChat.get()) {
-        return
+    if (deps.session.stores.doingChat.get()) {
+        return false
     }
     if (rt.lastCharId !== ctx.selectedCharID()) {
         rt.rerolls = []
         rt.rerollid = -1
+    }
+    return true
+}
+
+// 원본: DefaultChatScreen.svelte:145-217
+export async function sendMain(ctx: ChatCtx, continueResponse: boolean): Promise<void> {
+    const { deps, rt } = ctx
+    const st = ctx.screen()
+    const selectedChar = ctx.selectedCharID()
+    if (!beginChatAction(ctx)) {
+        return
     }
 
     const db = deps.getDb()
@@ -109,16 +118,8 @@ export async function sendMain(ctx: ChatCtx, continueResponse: boolean): Promise
     await sendChatMain(ctx, continueResponse)
 }
 
-// 원본: DefaultChatScreen.svelte:219-272
-export async function reroll(ctx: ChatCtx): Promise<void> {
+function trySwipeNext(ctx: ChatCtx): boolean {
     const { deps, rt } = ctx
-    if (deps.session.stores.doingChat.get()) {
-        return
-    }
-    if (rt.lastCharId !== ctx.selectedCharID()) {
-        rt.rerolls = []
-        rt.rerollid = -1
-    }
     const genId = ctx.messages().at(-1)?.generationInfo?.generationId
     if (genId) {
         const r = deps.prereroller.Prereroll(genId)
@@ -127,7 +128,7 @@ export async function reroll(ctx: ChatCtx): Promise<void> {
             msgs[msgs.length - 1].data = r
             deps.notifyDatabaseChanged()
             deps.markDatabaseChanged()
-            return
+            return true
         }
     }
     if (rt.rerollid < rt.rerolls.length - 1) {
@@ -142,16 +143,22 @@ export async function reroll(ctx: ChatCtx): Promise<void> {
             deps.notifyDatabaseChanged()
             deps.markDatabaseChanged()
         }
+        return true
+    }
+    return false
+}
+
+async function runRegenerate(ctx: ChatCtx): Promise<void> {
+    const { deps, rt } = ctx
+    const currentMsgs = ctx.messages()
+    if (currentMsgs.length === 0) {
         return
     }
     if (rt.rerolls.length === 0) {
-        rt.rerolls.push(safeStructuredClone([ctx.messages().at(-1)!]))
+        rt.rerolls.push(safeStructuredClone([currentMsgs.at(-1)!]))
         rt.rerollid = rt.rerolls.length - 1
     }
-    const cha = safeStructuredClone(ctx.messages())
-    if (cha.length === 0) {
-        return
-    }
+    const cha = safeStructuredClone(currentMsgs)
     ctx.screen().openMenu.set(false)
     const saying = cha[cha.length - 1].saying
     let sayingQu = 2
@@ -173,15 +180,38 @@ export async function reroll(ctx: ChatCtx): Promise<void> {
     await sendChatMain(ctx)
 }
 
+// 원본: DefaultChatScreen.svelte:219-272 (다음 후보가 있으면 그리로 가고, 없으면 새 응답을 만든다). Ctrl+M 이 부른다.
+export async function reroll(ctx: ChatCtx): Promise<void> {
+    if (!beginChatAction(ctx)) {
+        return
+    }
+    if (trySwipeNext(ctx)) {
+        return
+    }
+    await runRegenerate(ctx)
+}
+
+// 오른쪽 화살표: 이미 있는 다음 후보로만 가고 새 응답은 만들지 않는다(원본 reroll 의 앞 절반. AGENTS.md 바꾸는 기능 > 재생성과 응답 후보 이동).
+export async function swipeNext(ctx: ChatCtx): Promise<void> {
+    if (!beginChatAction(ctx)) {
+        return
+    }
+    trySwipeNext(ctx)
+}
+
+// 재생성 단추(메시지 우하단, 사이드 메뉴): 후보 이동 없이 새 응답을 만든다(원본 reroll 의 뒤 절반).
+export async function regenerate(ctx: ChatCtx): Promise<void> {
+    if (!beginChatAction(ctx)) {
+        return
+    }
+    await runRegenerate(ctx)
+}
+
 // 원본: DefaultChatScreen.svelte:274-302
 export async function unReroll(ctx: ChatCtx): Promise<void> {
     const { deps, rt } = ctx
-    if (deps.session.stores.doingChat.get()) {
+    if (!beginChatAction(ctx)) {
         return
-    }
-    if (rt.lastCharId !== ctx.selectedCharID()) {
-        rt.rerolls = []
-        rt.rerollid = -1
     }
     const genId = ctx.messages().at(-1)?.generationInfo?.generationId
     if (genId) {

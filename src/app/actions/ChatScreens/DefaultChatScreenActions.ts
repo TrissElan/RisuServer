@@ -22,6 +22,8 @@ export const DEFAULT_CHAT_ACTION = {
     send: `${DEFAULT_CHAT_SCREEN}#send`,
     sendContinue: `${DEFAULT_CHAT_SCREEN}#sendContinue`,
     reroll: `${DEFAULT_CHAT_SCREEN}#reroll`,
+    swipeNext: `${DEFAULT_CHAT_SCREEN}#swipeNext`,
+    regenerate: `${DEFAULT_CHAT_SCREEN}#regenerate`,
     unReroll: `${DEFAULT_CHAT_SCREEN}#unReroll`,
     rerollFirstMessage: `${DEFAULT_CHAT_SCREEN}#rerollFirstMessage`,
     unRerollFirstMessage: `${DEFAULT_CHAT_SCREEN}#unRerollFirstMessage`,
@@ -138,6 +140,8 @@ export function registerDefaultChatScreenActions(registry: ActionRegistry, deps:
     use(DEFAULT_CHAT_ACTION.send, true, (session) => deps.chat(session).send())
     use(DEFAULT_CHAT_ACTION.sendContinue, true, (session) => deps.chat(session).continueFromMenu())
     use(DEFAULT_CHAT_ACTION.reroll, true, (session) => deps.chat(session).reroll())
+    use(DEFAULT_CHAT_ACTION.swipeNext, true, (session) => deps.chat(session).swipeNext())
+    use(DEFAULT_CHAT_ACTION.regenerate, true, (session) => deps.chat(session).regenerate())
     use(DEFAULT_CHAT_ACTION.unReroll, true, (session) => deps.chat(session).unReroll())
     use(DEFAULT_CHAT_ACTION.rerollFirstMessage, true, (session) => { deps.chat(session).rerollFirstMessage() })
     use(DEFAULT_CHAT_ACTION.unRerollFirstMessage, true, (session) => { deps.chat(session).unRerollFirstMessage() })

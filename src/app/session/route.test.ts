@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Database } from '../../domain/database'
+import { mainMenuLocalState } from '../actions/UI/MainMenuActions'
 import { createTestSession } from './session.testkit'
 import { applyAppRouteToSession, parseAppRoute, routePathOfSession } from './route'
 
@@ -54,6 +55,22 @@ describe('applyAppRouteToSession / routePathOfSession', () => {
         applyAppRouteToSession(session, db, { kind: 'home' })
         expect(session.stores.selectedCharID.get()).toBe(-1)
         expect(routePathOfSession(session, db)).toBe('/')
+    })
+
+    it('RisuRealm 에서 상세 창을 연 채 다른 주소로 갔다 돌아오면 상세 창이 닫혀 있다', () => {
+        const db = makeDb(['alpha'])
+        const routes = [{ kind: 'home' }, { kind: 'settings' }, { kind: 'chat', chaId: 'alpha' }, { kind: 'chat', chaId: 'missing' }] as const
+        for (const away of routes) {
+            const { session } = createTestSession({ db })
+            const opened = mainMenuLocalState(session.local).realmOpenedCardId
+            applyAppRouteToSession(session, db, { kind: 'realm' })
+            opened.set('card-1')
+            applyAppRouteToSession(session, db, away)
+            expect(session.stores.OpenRealmStore.get()).toBe(false)
+            applyAppRouteToSession(session, db, { kind: 'realm' })
+            expect(session.stores.OpenRealmStore.get()).toBe(true)
+            expect(opened.get()).toBeNull()
+        }
     })
 
     it('없는 캐릭터 주소면 홈으로 되돌린다', () => {
