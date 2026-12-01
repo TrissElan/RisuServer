@@ -7,7 +7,7 @@
 //  - Claude 관찰자는 서버에 하나다(serverEngines.ts).
 import { findCharacterbyId } from '../../domain/characterLookup'
 import type { Database } from '../../domain/database'
-import { resolveUnifiedModelUrl, resolveUnifiedSlotModel, resolveUnifiedTextModel } from '../../domain/unifiedModel'
+import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedSlotModel, resolveUnifiedTextModel } from '../../domain/unifiedModel'
 import type { UnifiedModel } from '../../domain/unifiedModel'
 import { createPrereroller, createSendChat } from '../../engine/chat'
 import type { SendChatDeps } from '../../engine/chat'
@@ -220,7 +220,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                     hypaModel: 'custom',
                     hypaCustomSettings: {
                         url: resolveUnifiedModelUrl(unified),
-                        key: unified.apiKey,
+                        key: resolveUnifiedModelApiKey(db, unified),
                         model: unified.model,
                     },
                     useFullUrl: true,
@@ -347,7 +347,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                         openaiCompatImage: {
                             ...db.openaiCompatImage,
                             url: resolveUnifiedModelUrl(unified),
-                            key: unified.apiKey,
+                            key: resolveUnifiedModelApiKey(db, unified),
                             model: unified.model || db.openaiCompatImage.model,
                             size: unified.imageSize || db.openaiCompatImage.size,
                             quality: unified.imageQuality || db.openaiCompatImage.quality,
@@ -376,7 +376,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                         ...db,
                         sdProvider: 'novelai',
                         NAIImgUrl: resolveUnifiedModelUrl(unified),
-                        NAIApiKey: unified.apiKey || db.NAIApiKey,
+                        NAIApiKey: resolveUnifiedModelApiKey(db, unified) || db.NAIApiKey,
                         NAIImgModel: unified.model || db.NAIImgModel,
                     }
                 }
@@ -632,7 +632,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                     hypaModel: 'custom',
                     hypaCustomSettings: {
                         url: resolveUnifiedModelUrl(target),
-                        key: target.apiKey,
+                        key: resolveUnifiedModelApiKey(getDb(), target),
                         model: target.model,
                     },
                     useFullUrl: true,

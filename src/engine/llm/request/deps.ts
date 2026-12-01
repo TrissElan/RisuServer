@@ -68,6 +68,7 @@ export type RequestSettings = Pick<Database,
     | 'hordeConfig'
     | 'unifiedModels'
     | 'unifiedModelSlots'
+    | 'apiKeyPool'
 > & ParameterSettings & AdditionalParamSettings
 
 // 원본: reference/src/ts/storage/database.svelte.ts 의 getCurrentCharacter(), getCurrentChat()

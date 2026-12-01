@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
     createEmptyUnifiedModel,
+    maskApiKey,
+    resolveUnifiedModelApiKey,
     resolveUnifiedModelUrl,
     resolveUnifiedSlotModel,
     resolveUnifiedTextModel,
@@ -80,5 +82,17 @@ describe('resolveUnifiedTextModel / resolveUnifiedSlotModel', () => {
         expect(resolveUnifiedTextModel(db, {}, 'memory')?.id).toBe('m2')
         expect(resolveUnifiedSlotModel(db, 'embedding')?.id).toBe('e1')
         expect(resolveUnifiedSlotModel(db, 'image')).toBeUndefined()
+    })
+
+    it('공용 API 키 풀(apiKeyRef)을 우선 해결하고 없으면 개별 apiKey 를 쓰며 마스킹은 끝 4자리만 보인다', () => {
+        const poolDb = {
+            apiKeyPool: [{ id: 'k1', name: 'OpenAI 공용', key: 'sk-pool-secret-1234' }],
+        }
+        expect(resolveUnifiedModelApiKey(poolDb, { apiKeyRef: 'k1', apiKey: 'sk-inline' })).toBe('sk-pool-secret-1234')
+        expect(resolveUnifiedModelApiKey(poolDb, { apiKeyRef: 'missing', apiKey: 'sk-inline' })).toBe('sk-inline')
+        expect(resolveUnifiedModelApiKey(poolDb, { apiKey: 'sk-inline' })).toBe('sk-inline')
+        expect(maskApiKey('sk-pool-secret-1234')).toBe('••••1234')
+        expect(maskApiKey('short')).toBe('••••')
+        expect(maskApiKey('')).toBe('미설정')
     })
 })

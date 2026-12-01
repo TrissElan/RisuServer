@@ -6,7 +6,12 @@ import type { RequestDataArgumentExtended } from '../types'
 import { createRequestChatDataMain } from './chatDataMain'
 
 describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl', () => {
-    function makeDeps(models: UnifiedModel[], slots: { textMain?: string, textSub?: string }, chatBinding?: { main?: string, sub?: string }) {
+    function makeDeps(
+        models: UnifiedModel[],
+        slots: { textMain?: string, textSub?: string },
+        chatBinding?: { main?: string, sub?: string },
+        apiKeyPool?: Array<{ id: string, name: string, key: string }>,
+    ) {
         const calls: Array<{ provider: string, arg: RequestDataArgumentExtended }> = []
         const makeProvider = (name: string) => vi.fn(async (arg: RequestDataArgumentExtended) => {
             calls.push({ provider: name, arg })
@@ -32,6 +37,7 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
                 systemRoleReplacement: 'user',
                 unifiedModels: models,
                 unifiedModelSlots: slots,
+                apiKeyPool,
             }),
             selection: {
                 getCurrentCharacter: () => ({ name: 'Alice' }),
@@ -97,5 +103,15 @@ describe('createRequestChatDataMain — 통합 Text 모델 4종 및 useFullUrl',
         expect(calls[0].arg.customURL).toBe('https://edge.test/direct-gemini')
         expect(calls[0].arg.useFullUrl).toBe(true)
         expect(calls[0].arg.key).toBe('k2')
+    })
+
+    it('모델이 공용 API 키 풀(apiKeyRef)을 참조하면 풀의 키로 요청한다', async () => {
+        const models: UnifiedModel[] = [
+            { id: 't1', name: 'SharedClaude', kind: 'text', format: 'anthropic', baseUrl: 'https://gw.test/v1', apiKeyRef: 'pool-1', apiKey: '', model: 'claude-sonnet-4-5' },
+        ]
+        const { run, calls } = makeDeps(models, { textMain: 't1' }, undefined, [{ id: 'pool-1', name: '공용', key: 'sk-from-pool' }])
+        await run({ formated: [{ role: 'user', content: 'hi' }], bias: {} }, 'model')
+        expect(calls[0].provider).toBe('anthropic')
+        expect(calls[0].arg.key).toBe('sk-from-pool')
     })
 })

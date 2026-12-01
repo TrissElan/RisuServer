@@ -1,5 +1,5 @@
 import type { character } from '../../../domain/character'
-import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
+import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
 import { BrowserBuffer } from '../../../shared/browserBuffer'
 import { playAudio } from '../playback'
 import type { TtsContext, TtsHookIdentity } from '../types'
@@ -13,7 +13,7 @@ export async function sayOpenAI(ctx: TtsContext, character: character, text: str
     const requestUrl = useUnified
         ? resolveUnifiedModelUrl(unified)
         : `${(cfg?.baseURL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '')}/audio/speech`
-    const apiKey  = (useUnified ? unified.apiKey : (cfg?.apiKey || db.openAIKey || '')).trim()
+    const apiKey  = (useUnified ? resolveUnifiedModelApiKey(db, unified) : (cfg?.apiKey || db.openAIKey || '')).trim()
     const model   = (useUnified ? unified.model : cfg?.model) || 'tts-1'
     const voice   = (useUnified ? (unified.ttsVoice || character.oaiVoice) : (cfg?.voice || character.oaiVoice)) || 'alloy'
     const format  = cfg?.format || 'mp3'

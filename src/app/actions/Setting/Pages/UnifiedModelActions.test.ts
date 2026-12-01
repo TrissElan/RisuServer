@@ -84,4 +84,27 @@ describe('UnifiedModelActions', () => {
         await run(A.clearApiKey, { id: 'um-1' })
         expect(t.db.unifiedModels![0].apiKey).toBe('')
     })
+
+    it('공용 API 키 추가·이름/값 수정·모델 연결 및 삭제 시 모델 참조가 해제된다', async () => {
+        const { t, run } = setup()
+        await run(A.addPoolKey)
+        expect(t.db.apiKeyPool).toHaveLength(1)
+        const keyId = t.db.apiKeyPool![0].id
+        await run(A.setPoolKeyName, { id: keyId }, 'Anthropic 공용')
+        await run(A.setPoolKeyValue, { id: keyId }, 'sk-ant-shared-9876')
+        await run(A.setPoolKeyValue, { id: keyId }, '')
+        expect(t.db.apiKeyPool![0]).toEqual({ id: keyId, name: 'Anthropic 공용', key: 'sk-ant-shared-9876' })
+
+        await run(A.addModel)
+        const modelId = t.db.unifiedModels![0].id
+        await run(A.setField, { id: modelId, field: 'apiKeyRef' }, keyId)
+        expect(t.db.unifiedModels![0].apiKeyRef).toBe(keyId)
+
+        const removePromise = run(A.removePoolKey, { id: keyId })
+        await Promise.resolve()
+        t.session.stores.alertStore.set({ type: 'none', msg: 'yes' })
+        await removePromise
+        expect(t.db.apiKeyPool).toHaveLength(0)
+        expect(t.db.unifiedModels![0].apiKeyRef).toBe('')
+    })
 })

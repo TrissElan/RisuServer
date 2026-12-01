@@ -14,6 +14,12 @@ export type UnifiedModelFormat =
     | UnifiedTtsFormat
     | UnifiedEmbeddingFormat
 
+export interface ApiKeyPoolEntry {
+    id: string
+    name: string
+    key: string
+}
+
 export interface UnifiedModel {
     id: string
     name: string
@@ -22,6 +28,8 @@ export interface UnifiedModel {
     baseUrl: string
     // 참이면 포맷별 뒷경로를 붙이지 않고 baseUrl 을 그대로 요청 주소로 쓴다.
     useFullUrl?: boolean
+    // 공용 API 키 풀(db.apiKeyPool)의 항목 id. 지정되면 apiKey 보다 우선한다.
+    apiKeyRef?: string
     apiKey: string
     model: string
     // Text 전용 옵션(비어 있으면 전역 프리셋 값을 따른다)
@@ -283,10 +291,40 @@ export function createEmptyUnifiedModel(id: string, kind: UnifiedModelKind, form
 export interface UnifiedModelDatabaseView {
     unifiedModels?: UnifiedModel[]
     unifiedModelSlots?: UnifiedModelSlots
+    apiKeyPool?: ApiKeyPoolEntry[]
 }
 
 export interface UnifiedModelChatView {
     unifiedModelBinding?: ChatUnifiedModelBinding
+}
+
+// 모델에 연결된 공용 API 키(apiKeyRef)를 우선 찾고, 없으면 모델 개별 apiKey 를 돌려준다.
+export function resolveUnifiedModelApiKey(
+    db: Pick<UnifiedModelDatabaseView, 'apiKeyPool'> | null | undefined,
+    model: Pick<UnifiedModel, 'apiKeyRef' | 'apiKey'> | null | undefined,
+): string {
+    if (!model) {
+        return ''
+    }
+    if (model.apiKeyRef) {
+        const entry = db?.apiKeyPool?.find((k) => k.id === model.apiKeyRef)
+        if (entry) {
+            return entry.key
+        }
+    }
+    return model.apiKey ?? ''
+}
+
+// 브라우저 화면 표시용 마스킹(평문 노출 방지).
+export function maskApiKey(key: string): string {
+    const trimmed = key.trim()
+    if (trimmed === '') {
+        return '미설정'
+    }
+    if (trimmed.length < 8) {
+        return '••••'
+    }
+    return `••••${trimmed.slice(-4)}`
 }
 
 export function findUnifiedModel(db: UnifiedModelDatabaseView | null | undefined, id: string | undefined, kind?: UnifiedModelKind): UnifiedModel | undefined {

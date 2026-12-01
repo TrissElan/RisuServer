@@ -6,7 +6,7 @@ import {
     getUnifiedFormatSpec,
     isValidFormatForKind,
 } from '../../../../domain/unifiedModel'
-import type { UnifiedModel, UnifiedModelKind, UnifiedModelSlots } from '../../../../domain/unifiedModel'
+import type { ApiKeyPoolEntry, UnifiedModel, UnifiedModelKind, UnifiedModelSlots } from '../../../../domain/unifiedModel'
 import type { IdGenerator } from '../../../../ports/id'
 import { safeStructuredClone } from '../../../../shared/clone'
 import { ActionInputError } from '../../../session/actions'
@@ -27,14 +27,20 @@ export const UNIFIED_MODEL_ACTION = {
     setSlot: `${UNIFIED_MODEL_SETTINGS}#setSlot`,
     setField: `${UNIFIED_MODEL_SETTINGS}#setField`,
     clearApiKey: `${UNIFIED_MODEL_SETTINGS}#clearApiKey`,
+    addPoolKey: `${UNIFIED_MODEL_SETTINGS}#addPoolKey`,
+    setPoolKeyName: `${UNIFIED_MODEL_SETTINGS}#setPoolKeyName`,
+    setPoolKeyValue: `${UNIFIED_MODEL_SETTINGS}#setPoolKeyValue`,
+    removePoolKey: `${UNIFIED_MODEL_SETTINGS}#removePoolKey`,
     testModel: `${UNIFIED_MODEL_SETTINGS}#testModel`,
     toggleLegacySettings: `${UNIFIED_MODEL_SETTINGS}#toggleLegacySettings`,
 } as const
 
-const VALID_KINDS: readonly UnifiedModelKind[] = ['text', 'image', 'tts', 'embedding']
+export type UnifiedModelTab = UnifiedModelKind | 'keys'
+
+const VALID_TABS: readonly UnifiedModelTab[] = ['text', 'image', 'tts', 'embedding', 'keys']
 const VALID_SLOTS: readonly (keyof UnifiedModelSlots)[] = ['textMain', 'textSub', 'image', 'tts', 'embedding']
 const VALID_FIELDS = [
-    'name', 'format', 'baseUrl', 'useFullUrl', 'apiKey', 'model',
+    'name', 'format', 'baseUrl', 'useFullUrl', 'apiKeyRef', 'apiKey', 'model',
     'maxContext', 'maxResponse', 'temperature', 'useStreaming',
     'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
 ] as const
@@ -48,7 +54,7 @@ export interface UnifiedModelTestResult {
 
 export function unifiedModelLocalState(local: LocalStateAccess) {
     return {
-        activeKind: local.store<UnifiedModelKind>(UNIFIED_MODEL_SETTINGS, 'activeKind', () => 'text'),
+        activeKind: local.store<UnifiedModelTab>(UNIFIED_MODEL_SETTINGS, 'activeKind', () => 'text'),
         editingId: local.store<string | null>(UNIFIED_MODEL_SETTINGS, 'editingId', () => null),
         testingId: local.store<string | null>(UNIFIED_MODEL_SETTINGS, 'testingId', () => null),
         testResult: local.store<UnifiedModelTestResult | null>(UNIFIED_MODEL_SETTINGS, 'testResult', () => null),
@@ -71,11 +77,16 @@ function ensureSlots(db: Database): UnifiedModelSlots {
     return db.unifiedModelSlots
 }
 
-function parseKindArgs(raw: unknown): { kind: UnifiedModelKind } {
-    if (!isRecord(raw) || typeof raw.kind !== 'string' || !VALID_KINDS.includes(raw.kind as UnifiedModelKind)) {
+function ensureApiKeyPool(db: Database): ApiKeyPoolEntry[] {
+    db.apiKeyPool ??= []
+    return db.apiKeyPool
+}
+
+function parseKindArgs(raw: unknown): { kind: UnifiedModelTab } {
+    if (!isRecord(raw) || typeof raw.kind !== 'string' || !VALID_TABS.includes(raw.kind as UnifiedModelTab)) {
         throw new ActionInputError('모델 분류가 올바르지 않다')
     }
-    return { kind: raw.kind as UnifiedModelKind }
+    return { kind: raw.kind as UnifiedModelTab }
 }
 
 function parseIdArgs(raw: unknown): { id: string } {
@@ -117,7 +128,7 @@ function parseOptionalNumber(raw: unknown): number | undefined {
 }
 
 export function registerUnifiedModelActions(registry: ActionRegistry, deps: UnifiedModelActionDeps): void {
-    registry.register<{ kind: UnifiedModelKind }, null>({
+    registry.register<{ kind: UnifiedModelTab }, null>({
         name: UNIFIED_MODEL_ACTION.selectKind,
         parseArgs: parseKindArgs,
         parseInput: parseNone,
@@ -140,7 +151,11 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 return
             }
             const st = unifiedModelLocalState(session.local)
-            const kind = st.activeKind.get()
+            const tab = st.activeKind.get()
+            const kind: UnifiedModelKind = tab === 'keys' ? 'text' : tab
+            if (tab === 'keys') {
+                st.activeKind.set('text')
+            }
             const list = ensureModels(db)
             const model = createEmptyUnifiedModel(deps.ids.uuid(), kind)
             list.push(model)
@@ -289,6 +304,9 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'useFullUrl':
                     model.useFullUrl = parseBoolean(input)
                     break
+                case 'apiKeyRef':
+                    model.apiKeyRef = parseText(input)
+                    break
                 case 'apiKey': {
                     const nextKey = parseText(input).trim()
                     if (nextKey !== '') {
@@ -338,6 +356,87 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 return
             }
             model.apiKey = ''
+        },
+    })
+
+    registry.register<null, null>({
+        name: UNIFIED_MODEL_ACTION.addPoolKey,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        run() {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const pool = ensureApiKeyPool(db)
+            pool.push({
+                id: deps.ids.uuid(),
+                name: `API 키 ${pool.length + 1}`,
+                key: '',
+            })
+        },
+    })
+
+    registry.register<{ id: string }, string>({
+        name: UNIFIED_MODEL_ACTION.setPoolKeyName,
+        parseArgs: parseIdArgs,
+        parseInput: parseText,
+        run({ args, input }) {
+            const db = deps.getDatabase()
+            const entry = db?.apiKeyPool?.find((k) => k.id === args.id)
+            if (!entry) {
+                return
+            }
+            entry.name = input
+        },
+    })
+
+    registry.register<{ id: string }, string>({
+        name: UNIFIED_MODEL_ACTION.setPoolKeyValue,
+        parseArgs: parseIdArgs,
+        parseInput: parseText,
+        run({ args, input }) {
+            const db = deps.getDatabase()
+            const entry = db?.apiKeyPool?.find((k) => k.id === args.id)
+            if (!entry) {
+                return
+            }
+            const trimmed = input.trim()
+            if (trimmed !== '') {
+                entry.key = trimmed
+            }
+        },
+    })
+
+    registry.register<{ id: string }, null>({
+        name: UNIFIED_MODEL_ACTION.removePoolKey,
+        parseArgs: parseIdArgs,
+        parseInput: parseNone,
+        async run({ session, args }) {
+            const db = deps.getDatabase()
+            if (!db) {
+                return
+            }
+            const pool = ensureApiKeyPool(db)
+            const idx = pool.findIndex((k) => k.id === args.id)
+            if (idx < 0) {
+                return
+            }
+            const entry = pool[idx]
+            const refCount = (db.unifiedModels ?? []).filter((m) => m.apiKeyRef === args.id).length
+            const msg = refCount > 0
+                ? `API 키 "${entry.name}"을(를) 삭제하시겠습니까? (현재 ${refCount}개 모델에 연결되어 있으며 연결이 해제됩니다)`
+                : `API 키 "${entry.name}"을(를) 삭제하시겠습니까?`
+            const ok = await session.dialog.alertConfirm(msg)
+            if (!ok) {
+                return
+            }
+            pool.splice(idx, 1)
+            for (const m of db.unifiedModels ?? []) {
+                if (m.apiKeyRef === args.id) {
+                    m.apiKeyRef = ''
+                }
+            }
         },
     })
 

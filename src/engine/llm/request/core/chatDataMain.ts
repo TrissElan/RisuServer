@@ -1,5 +1,5 @@
 import { LLMFlags, LLMFormat, LLMTokenizer } from '../../../../domain/llm'
-import { resolveUnifiedModelUrl, resolveUnifiedTextModel } from '../../../../domain/unifiedModel'
+import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedTextModel } from '../../../../domain/unifiedModel'
 import type { UnifiedModel } from '../../../../domain/unifiedModel'
 import { safeStructuredClone } from '../../../../shared/clone'
 import { LLMProvider } from '../../catalog/types'
@@ -117,7 +117,7 @@ export function createRequestChatDataMain(deps: RequestDeps): ChatDataMainFn {
             targ.customURL = unifiedModel.format === 'gemini' && !unifiedModel.useFullUrl
                 ? (unifiedModel.baseUrl.trim() || 'https://generativelanguage.googleapis.com/v1beta')
                 : resolveUnifiedModelUrl(unifiedModel, { streaming: targ.useStreaming })
-            targ.key = unifiedModel.apiKey
+            targ.key = resolveUnifiedModelApiKey(db, unifiedModel)
         } else {
             if(targ.aiModel === 'reverse_proxy'){
                 targ.modelInfo.internalID = db.customProxyRequestModel

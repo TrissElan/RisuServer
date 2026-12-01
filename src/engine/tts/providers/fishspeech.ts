@@ -1,5 +1,5 @@
 import type { character } from '../../../domain/character'
-import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
+import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
 import { BrowserBuffer } from '../../../shared/browserBuffer'
 import { playAudio, toArrayBuffer } from '../playback'
 import type { TtsContext, TtsHookIdentity } from '../types'
@@ -26,7 +26,7 @@ export async function sayFishSpeech(ctx: TtsContext, character: character, text:
     ctx.logger?.debug(body)
 
     const url = useUnified ? resolveUnifiedModelUrl(unified) : `https://api.fish.audio/v1/tts`
-    const apiKey = useUnified ? unified.apiKey : ctx.db.fishSpeechKey
+    const apiKey = useUnified ? resolveUnifiedModelApiKey(ctx.db, unified) : ctx.db.fishSpeechKey
     const response = await ctx.http.globalFetch(url, {
         method: 'POST',
         headers: {

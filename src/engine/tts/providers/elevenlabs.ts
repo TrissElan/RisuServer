@@ -1,5 +1,5 @@
 import type { character } from '../../../domain/character'
-import { resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
+import { resolveUnifiedModelApiKey, resolveUnifiedModelUrl, resolveUnifiedSlotModel } from '../../../domain/unifiedModel'
 import { playAudio } from '../playback'
 import type { TtsContext, TtsHookIdentity } from '../types'
 
@@ -19,7 +19,7 @@ export async function sayElevenLabs(ctx: TtsContext, character: character, text:
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            'xi-api-key': (useUnified ? unified.apiKey : ctx.db.elevenLabKey) || undefined
+            'xi-api-key': (useUnified ? resolveUnifiedModelApiKey(ctx.db, unified) : ctx.db.elevenLabKey) || undefined
         }
     })
     if(da.status >= 200 && da.status < 300){
