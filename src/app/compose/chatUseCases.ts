@@ -13,6 +13,7 @@ import type { ChatFileDeps, ChatFileInput } from '../../engine/inlay/chatFiles'
 import type { HtmlDomWindow } from '../../ports/htmlDom'
 import { createChatUseCases } from '../chat'
 import type { ChatUseCases } from '../chat'
+import { createIllustrationService } from '../illustration/service'
 import type { Session } from '../session/session'
 import type { SessionChatParts } from './chatParts'
 import type { ServerContext } from './context'
@@ -87,5 +88,18 @@ export function createSessionChatUseCases(
         // 스트리밍 중간 결과와 오래 걸리는 처리 중간 변화가 화면에 나오는 길(세션 관리자의 알림 함수)
         notifyDatabaseChanged: () => server.sessions.notifyDatabaseChanged('characters'),
         markDatabaseChanged: () => server.markDatabaseChanged(session),
+        onAutoIllustrate: (charIndex, chatPage, messageIndex) => createIllustrationService({
+            getDb,
+            blobStore: deps.blobStore,
+            http: engine.http,
+            image: deps.image,
+            clock: deps.clock,
+            ids: deps.ids,
+            random: deps.random,
+            logger: deps.logger,
+            requestTextWithModel: (model, messages) => engine.requestTextWithUnifiedModel(model, messages),
+            notifyDatabaseChanged: () => server.sessions.notifyDatabaseChanged('characters'),
+            markDatabaseChanged: () => server.markDatabaseChanged(session),
+        }).generateForMessage(charIndex, chatPage, messageIndex, { auto: true }),
     })
 }

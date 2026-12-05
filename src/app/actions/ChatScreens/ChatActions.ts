@@ -1,6 +1,7 @@
 // 원본: reference/src/lib/ChatScreens/Chat.svelte
 // 메시지 하나의 동작: 지우기, 고치기, 번역, 북마크, 갈라내기, 끄기, 읽어 주기, 트리거, 생성 정보.
 import type { MessageGenerationInfo } from '../../../domain/chat'
+import type { IllustrationOrientation } from '../../../domain/illustration'
 import { extractThoughtsFromMessage } from '../../../domain/thoughts'
 import { ActionInputError } from '../../session/actions'
 import type { ActionRegistry, ActionValue } from '../../session/actions'
@@ -24,6 +25,22 @@ function settleChatEdit(session: Session, deps: ChatScreensActionDeps, idx: numb
 export function chatDraftState(local: LocalStateAccess, idx: number) {
     return {
         messageDraft: local.store(CHAT, 'messageDraft', () => '', String(idx)),
+    }
+}
+
+export interface IllustrationEditDraft {
+    idx: number
+    illustrationId: string
+    basePrompt: string
+    globalUc: string
+    orientation: IllustrationOrientation
+    afterParagraph: string
+    stylePresetId: string
+}
+
+export function chatIllustrationEditorState(local: LocalStateAccess) {
+    return {
+        draft: local.store<IllustrationEditDraft | null>(CHAT, 'illustrationEditDraft', () => null),
     }
 }
 
@@ -52,6 +69,13 @@ export const CHAT_ACTION = {
     showThoughts: 'lib/ChatScreens/Chat.svelte#showThoughts',
     goToBranchSource: 'lib/ChatScreens/Chat.svelte#goToBranchSource',
     copyMessage: 'lib/ChatScreens/Chat.svelte#copyMessage',
+    generateIllustration: 'lib/ChatScreens/Chat.svelte#generateIllustration',
+    regenerateIllustration: 'lib/ChatScreens/Chat.svelte#regenerateIllustration',
+    deleteIllustration: 'lib/ChatScreens/Chat.svelte#deleteIllustration',
+    openIllustrationEditor: 'lib/ChatScreens/Chat.svelte#openIllustrationEditor',
+    setIllustrationDraftField: 'lib/ChatScreens/Chat.svelte#setIllustrationDraftField',
+    saveIllustrationEdit: 'lib/ChatScreens/Chat.svelte#saveIllustrationEdit',
+    closeIllustrationEditor: 'lib/ChatScreens/Chat.svelte#closeIllustrationEditor',
 } as const
 
 function parseIdx(raw: unknown): number {
@@ -415,6 +439,137 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             await deps.copyText(session, text)
             const chat = deps.chat(session)
             await session.dialog.alertNormal(chat.ctx.deps.getLanguage().copied)
+        },
+    })
+
+    // ---- 서버 내장 삽화 생성·재생성·편집·삭제 ----
+    registry.register({
+        name: CHAT_ACTION.generateIllustration,
+        touchesDatabase: true,
+        run: async ({ session, args }) => {
+            if (!deps.illustrations) return
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || idx < 0) return
+            await deps.illustrations(session).generateForMessage(charIndex, char.chatPage, idx, { auto: false })
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.regenerateIllustration,
+        touchesDatabase: true,
+        run: async ({ session, args }) => {
+            if (!deps.illustrations) return
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const illustrationId = typeof a.illustrationId === 'string' ? a.illustrationId : ''
+            if (!illustrationId) return
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || idx < 0) return
+            await deps.illustrations(session).regenerate(charIndex, char.chatPage, idx, illustrationId)
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.deleteIllustration,
+        touchesDatabase: true,
+        run: async ({ session, args }) => {
+            if (!deps.illustrations) return
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const illustrationId = typeof a.illustrationId === 'string' ? a.illustrationId : ''
+            if (!illustrationId) return
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || idx < 0) return
+            await deps.illustrations(session).deleteIllustration(charIndex, char.chatPage, idx, illustrationId)
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.openIllustrationEditor,
+        touchesDatabase: false,
+        run: ({ session, args }) => {
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const illustrationId = typeof a.illustrationId === 'string' ? a.illustrationId : ''
+            const char = deps.getDatabase().characters?.[session.stores.selectedCharID.get()]
+            const item = char?.chats?.[char.chatPage]?.message?.[idx]?.illustrations?.find((x) => x.id === illustrationId)
+            if (!item) return
+            chatIllustrationEditorState(session.local).draft.set({
+                idx,
+                illustrationId,
+                basePrompt: item.prompt.basePrompt,
+                globalUc: item.prompt.globalUc,
+                orientation: item.prompt.orientation,
+                afterParagraph: item.afterParagraph !== undefined ? String(item.afterParagraph) : '',
+                stylePresetId: item.prompt.stylePresetId ?? '',
+            })
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.setIllustrationDraftField,
+        touchesDatabase: false,
+        run: ({ session, args, input }) => {
+            const a = argOf(args)
+            const field = typeof a.field === 'string' ? a.field : ''
+            const st = chatIllustrationEditorState(session.local)
+            const cur = st.draft.get()
+            if (!cur) return
+            const val = typeof input === 'string' ? input : String(input ?? '')
+            if (field === 'basePrompt') st.draft.set({ ...cur, basePrompt: val })
+            else if (field === 'globalUc') st.draft.set({ ...cur, globalUc: val })
+            else if (field === 'orientation' && (val === 'portrait' || val === 'landscape' || val === 'square')) {
+                st.draft.set({ ...cur, orientation: val })
+            } else if (field === 'afterParagraph') st.draft.set({ ...cur, afterParagraph: val })
+            else if (field === 'stylePresetId') st.draft.set({ ...cur, stylePresetId: val })
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.saveIllustrationEdit,
+        touchesDatabase: true,
+        run: async ({ session }) => {
+            const st = chatIllustrationEditorState(session.local)
+            const draft = st.draft.get()
+            if (!draft || !deps.illustrations) return
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            const msg = char?.chats?.[char.chatPage]?.message?.[draft.idx]
+            const existing = msg?.illustrations?.find((x) => x.id === draft.illustrationId)
+            if (!char || !existing) {
+                st.draft.set(null)
+                return
+            }
+            const parsedPara = Number(draft.afterParagraph.trim())
+            const afterParagraph = Number.isInteger(parsedPara) && parsedPara >= 1 ? parsedPara : 0
+            st.draft.set(null)
+            await deps.illustrations(session).regenerate(
+                charIndex,
+                char.chatPage,
+                draft.idx,
+                draft.illustrationId,
+                {
+                    ...existing.prompt,
+                    basePrompt: draft.basePrompt.trim(),
+                    globalUc: draft.globalUc.trim(),
+                    orientation: draft.orientation,
+                    stylePresetId: draft.stylePresetId,
+                },
+                afterParagraph,
+            )
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.closeIllustrationEditor,
+        touchesDatabase: false,
+        run: ({ session }) => {
+            chatIllustrationEditorState(session.local).draft.set(null)
         },
     })
 }

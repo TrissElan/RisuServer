@@ -8,6 +8,7 @@ import { findUnifiedModel } from '../../../domain/unifiedModel'
 import { TextAreaResizable } from '../../UI/GUI/TextAreaResizable'
 import { ChatBody, chatBodyServices } from '../ChatBody'
 import { PartialEditController } from '../PartialEditController'
+import { composeBodyWithIllustrations } from './illustrations'
 import type { ChatBodyProps, ChatProps, ChatState } from './types'
 
 // 원본: 498-585. editTranslationMode·editMode 의 입력칸은 실제 TextAreaResizable 로 그리고,
@@ -108,5 +109,9 @@ export async function renderTextBox(props: ChatProps, ctx: ViewContext, state: C
         }, ctx)
         : EMPTY
 
-    return html`${translationEdit}<span${classAttr('text chat-width chattext prose minw-0', { hidden: state.editTranslationMode, 'prose-invert': ctx.stores.ColorSchemeTypeStore.get() })}${styleAttr(undefined, { 'font-size': `${fontSize}rem`, 'line-height': `${lineHeight}rem` })}${clickToEdit}>${body}</span>${partialEdit}`
+    const currentChar = db.characters?.[ctx.stores.selectedCharID.get()]
+    const msgIllustrations = idx >= 0 ? currentChar?.chats?.[currentChar.chatPage]?.message?.[idx]?.illustrations : undefined
+    const bodyWithIllustrations = await composeBodyWithIllustrations(body, msgIllustrations, idx, ctx)
+
+    return html`${translationEdit}<span${classAttr('text chat-width chattext prose minw-0', { hidden: state.editTranslationMode, 'prose-invert': ctx.stores.ColorSchemeTypeStore.get() })}${styleAttr(undefined, { 'font-size': `${fontSize}rem`, 'line-height': `${lineHeight}rem` })}${clickToEdit}>${bodyWithIllustrations}</span>${partialEdit}`
 }

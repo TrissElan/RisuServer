@@ -9,9 +9,9 @@ import type { UploadedFile, UploadedFileRef } from '../protocol'
 // 원본 서버에는 이런 한도가 없다. 원본은 브라우저 안에서 파일을 읽어 올리지 않았고, 서버가 받는 저장 쓰기 하나가 requestBodyLimit(100 MiB)로 묶여 있다(reference/server/node/server.cjs:3, 27-43).
 // 이 프로젝트는 파일을 서버 메모리에 맡아 두므로 합계에 한도가 필요하다.
 // 개수 64: 동작 하나가 실을 수 있는 파일의 수(ActRequest 의 files 한도와 같다).
-// 합계 256 MiB: 한 파일의 한도(maxBody, 100 MiB)짜리 두 개를 넘는 크기.
+// 합계 2 GiB: 한 파일의 한도(maxBody, 1 GiB)짜리 두 개를 담을 수 있는 크기.
 export const MAX_UPLOADS_PER_SESSION = 64
-export const MAX_UPLOAD_BYTES_PER_SESSION = 256 * 1024 * 1024
+export const MAX_UPLOAD_BYTES_PER_SESSION = 2 * 1024 * 1024 * 1024
 
 interface Entry {
     sessionId: string
@@ -30,8 +30,9 @@ export interface UploadStore {
     size(): number
 }
 
-export function createUploadStore(deps: { clock: Clock, ids: IdGenerator, random: RandomSource, ttlMs: number }): UploadStore {
+export function createUploadStore(deps: { clock: Clock, ids: IdGenerator, random: RandomSource, ttlMs: number, maxBytesPerSession?: number }): UploadStore {
     const entries = new Map<string, Entry>()
+    const maxBytesPerSession = deps.maxBytesPerSession ?? MAX_UPLOAD_BYTES_PER_SESSION
 
     return {
         put(sessionId, file) {
@@ -44,7 +45,7 @@ export function createUploadStore(deps: { clock: Clock, ids: IdGenerator, random
                     total += entry.file.size
                 }
             }
-            if (count + 1 > MAX_UPLOADS_PER_SESSION || total + file.size > MAX_UPLOAD_BYTES_PER_SESSION) {
+            if (count + 1 > MAX_UPLOADS_PER_SESSION || total + file.size > maxBytesPerSession) {
                 throw new BodyTooLargeError('올린 파일이 세션의 한도를 넘는다')
             }
             const uploadId = `${deps.ids.uuid()}${Math.floor(deps.random.random() * 0xffffffff).toString(16)}`

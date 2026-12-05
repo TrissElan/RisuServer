@@ -15,6 +15,7 @@
 import type { Database } from '../../../domain/database'
 import type { LLMModel } from '../../../engine/llm/catalog/types'
 import type { CardAssetStore } from '../../../formats/card/common/interfaces'
+import type { BlobStore } from '../../../ports/blobStore'
 import type { Clock } from '../../../ports/clock'
 import type { IdGenerator } from '../../../ports/id'
 import type { ImageProcessor } from '../../../ports/image'
@@ -32,6 +33,7 @@ import type { BotSettingsActionDeps, BotSettingsHandle } from './Pages/Bot'
 import { registerDisplayPageActions } from './Pages/Display'
 import type { DisplayActionDeps } from './Pages/Display'
 import { registerLanguagePageActions } from './Pages/Language'
+import { registerIllustrationSettingsActions } from './Pages/IllustrationSettingsActions'
 import { registerLongTermMemoryActions } from './Pages/LongTermMemoryActions'
 import { registerMiscPageActions } from './Pages/Misc'
 import { registerModulePageActions } from './Pages/Module'
@@ -70,7 +72,8 @@ export interface SettingActionDeps {
     ids: IdGenerator
     // 원본 saveAsset, readImage
     assets: Pick<CardAssetStore, 'saveAsset' | 'readImage'>
-    image: Pick<ImageProcessor, 'encodeJpeg' | 'reencodeImage' | 'solidColorPng'>
+    blobStore?: Pick<BlobStore, 'set' | 'remove'>
+    image: Pick<ImageProcessor, 'encodeJpeg' | 'reencodeImage' | 'solidColorPng'> & Partial<Pick<ImageProcessor, 'getSize' | 'prepareReferencePng'>>
     // 원본 sleep (util.ts). 세션과 상관없다.
     sleep: (ms: number) => Promise<void>
     // 봇 설정: 모델 목록·공급자 목록·잔액 조회(src/engine/llm/catalog/remote 의 것)
@@ -145,6 +148,20 @@ export function registerSettingActions(registry: ActionRegistry, deps: SettingAc
     registerModulePageActions(registry, { logger, getDatabase, getLanguage, ids: deps.ids, getEnv: deps.getEnv, saveAsset: deps.assets.saveAsset, ...deps.module })
     registerUnifiedModelActions(registry, { getDatabase, ids: deps.ids, testUnifiedModel: deps.testUnifiedModel })
     registerLongTermMemoryActions(registry, { getDatabase })
+    registerIllustrationSettingsActions(registry, {
+        getDatabase,
+        ids: deps.ids,
+        getEnv: deps.getEnv,
+        blobStore: deps.blobStore ?? {
+            async set() {},
+            async remove() {},
+        },
+        image: {
+            getSize: deps.image.getSize ?? (async () => ({ width: 1024, height: 1024 })),
+            prepareReferencePng: deps.image.prepareReferencePng,
+            reencodeImage: deps.image.reencodeImage,
+        },
+    })
     const plugin = registerPluginSettingsActions(registry, { logger, getDatabase, getLanguage, getEnv: deps.getEnv, plugins: deps.plugins, hotReloadSignal: deps.hotReloadSignal })
 
     return {

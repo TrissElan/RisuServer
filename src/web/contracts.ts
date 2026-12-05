@@ -84,8 +84,10 @@ export interface WebServerDeps {
     // 한 번 쓸 수 있는 내려받기 주소와 올린 파일의 수명(밀리초). 기본 5분, 10분.
     downloadTtlMs?: number
     uploadTtlMs?: number
-    // 요청 본문의 최대 바이트. 기본 100 MiB(원본: server.cjs:3 requestBodyLimit)
+    // 요청 본문의 최대 바이트. 기본 1 GiB
     maxBodyBytes?: number
+    // 세션마다 임시 보관하는 올린 파일 합계의 최대 바이트. 기본 2 GiB
+    maxUploadBytesPerSession?: number
     // 로그인 쿠키의 수명(초). 기본 400일.
     loginCookieMaxAgeSec?: number
     // 세션을 치우는 간격(밀리초) 기본 60000, 이벤트 연결에 빈 줄을 보내는 간격 기본 15000

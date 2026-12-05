@@ -5,7 +5,7 @@ import { LLMFlags } from './llm'
 export type UnifiedModelKind = 'text' | 'image' | 'tts' | 'embedding'
 
 export type UnifiedTextFormat = 'openai-chat' | 'openai-responses' | 'anthropic' | 'gemini'
-export type UnifiedImageFormat = 'openai-images' | 'comfyui' | 'webui' | 'novelai'
+export type UnifiedImageFormat = 'novelai'
 export type UnifiedTtsFormat = 'openai-speech' | 'elevenlabs' | 'voicevox' | 'fishspeech'
 export type UnifiedEmbeddingFormat = 'openai-embeddings'
 
@@ -54,9 +54,21 @@ export interface UnifiedModel {
     flags?: LLMFlags[]
     // 고급 설정: 한 줄에 key=value / key=json::{...} / header::Name=value / key={{none}}
     additionalParams?: string
-    // Image 전용 옵션
+    // Image 전용 옵션 (NovelAI V5/V4.5 기본값은 삽화 모듈 기준)
     imageSize?: string
     imageQuality?: string
+    naiSizePreset?: 'square' | 'portrait' | 'landscape' | 'custom'
+    naiWidth?: number
+    naiHeight?: number
+    naiForceSize?: boolean
+    naiSampler?: string
+    naiSteps?: number
+    naiScale?: number
+    naiRescale?: number
+    naiMedium?: boolean
+    naiMediumNegativeWeight?: number
+    naiAllowPaid?: boolean
+    naiSaveQuality?: 'orig_png' | number
     // TTS 전용 옵션
     ttsVoice?: string
 }
@@ -117,38 +129,14 @@ export const UNIFIED_FORMAT_SPECS: readonly UnifiedFormatSpec[] = [
         suffix: '/models/{model}:generateContent',
         modelPlaceholder: 'gemini-2.5-pro, gemini-2.5-flash 등',
     },
-    // Image
-    {
-        format: 'openai-images',
-        kind: 'image',
-        label: 'OpenAI Images 호환',
-        defaultBaseUrl: 'https://api.openai.com/v1',
-        suffix: '/images/generations',
-        modelPlaceholder: 'gpt-image-1, dall-e-3 등',
-    },
-    {
-        format: 'comfyui',
-        kind: 'image',
-        label: 'ComfyUI',
-        defaultBaseUrl: 'http://127.0.0.1:8188',
-        suffix: '/prompt',
-        modelPlaceholder: '(워크플로우는 이미지 설정 사용)',
-    },
-    {
-        format: 'webui',
-        kind: 'image',
-        label: 'Stable Diffusion WebUI (A1111/Forge)',
-        defaultBaseUrl: 'http://127.0.0.1:7860',
-        suffix: '/sdapi/v1/txt2img',
-        modelPlaceholder: '(체크포인트는 WebUI 설정 사용)',
-    },
+    // Image (NovelAI 전용)
     {
         format: 'novelai',
         kind: 'image',
         label: 'NovelAI Image',
         defaultBaseUrl: 'https://image.novelai.net',
         suffix: '/ai/generate-image',
-        modelPlaceholder: 'nai-diffusion-4-full 등',
+        modelPlaceholder: 'nai-diffusion-5-full',
     },
     // TTS
     {
@@ -261,12 +249,6 @@ export function resolveUnifiedModelUrl(model: Pick<UnifiedModel, 'format' | 'bas
             const modelId = (model.model ?? '').trim() || '{model}'
             return `${clean}/models/${modelId}:${endpoint}`
         }
-        case 'openai-images':
-            return appendSuffixOnce(base, '/images/generations')
-        case 'comfyui':
-            return appendSuffixOnce(base, '/prompt')
-        case 'webui':
-            return appendSuffixOnce(base, '/sdapi/v1/txt2img')
         case 'novelai':
             return appendSuffixOnce(base, '/ai/generate-image')
         case 'openai-speech':
@@ -388,23 +370,73 @@ export function resolveUnifiedModelFlags(
     return cleaned
 }
 
+// NovelAI 이미지 모델 선택지 및 삽화 모듈 기본값
+export const NAI_MODEL_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: 'nai-diffusion-5-full', label: 'NAI Diffusion V5 Full' },
+    { value: 'nai-diffusion-5-curated', label: 'NAI Diffusion V5 Curated' },
+    { value: 'nai-diffusion-4-5-full', label: 'NAI Diffusion V4.5 Full' },
+    { value: 'nai-diffusion-4-5-curated', label: 'NAI Diffusion V4.5 Curated' },
+]
+
+export const NAI_SAMPLER_OPTIONS: readonly { value: string, label: string }[] = [
+    { value: 'k_euler_ancestral', label: 'Euler Ancestral' },
+    { value: 'k_euler', label: 'Euler' },
+    { value: 'k_dpmpp_2s_ancestral', label: 'DPM++ 2S Ancestral' },
+    { value: 'k_dpmpp_2m_sde', label: 'DPM++ 2M SDE' },
+    { value: 'k_dpmpp_2m', label: 'DPM++ 2M' },
+    { value: 'k_dpmpp_sde', label: 'DPM++ SDE' },
+    { value: 'ddim_v3', label: 'DDIM (V4.5 전용)' },
+]
+
+export const NAI_DEFAULTS = Object.freeze({
+    model: 'nai-diffusion-5-full',
+    naiSizePreset: 'square' as const,
+    naiWidth: 1024,
+    naiHeight: 1024,
+    naiForceSize: false,
+    naiSampler: 'k_euler_ancestral',
+    naiSteps: 18,
+    naiScale: 5,
+    naiRescale: 0,
+    naiMedium: false,
+    naiMediumNegativeWeight: 1,
+    naiAllowPaid: false,
+    naiSaveQuality: 85 as 'orig_png' | number,
+})
+
 export function createEmptyUnifiedModel(id: string, kind: UnifiedModelKind, format?: UnifiedModelFormat): UnifiedModel {
     const chosenFormat = format && isValidFormatForKind(kind, format) ? format : defaultFormatForKind(kind)
     const spec = getUnifiedFormatSpec(chosenFormat)
     return {
         id,
-        name: `새 ${kind === 'text' ? 'Text' : kind === 'image' ? '이미지' : kind === 'tts' ? 'TTS' : '임베딩'} 모델`,
+        name: `새 ${kind === 'text' ? 'Text' : kind === 'image' ? 'NovelAI 이미지' : kind === 'tts' ? 'TTS' : '임베딩'} 모델`,
         kind,
         format: chosenFormat,
         baseUrl: spec.defaultBaseUrl,
         useFullUrl: false,
         apiKey: '',
-        model: '',
+        model: kind === 'image' ? NAI_DEFAULTS.model : '',
         ...(kind === 'text'
             ? {
                 useStreaming: true,
                 systemPromptMode: defaultSystemPromptModeForFormat(chosenFormat),
                 flags: defaultFlagsForTextFormat(chosenFormat),
+            }
+            : {}),
+        ...(kind === 'image'
+            ? {
+                naiSizePreset: NAI_DEFAULTS.naiSizePreset,
+                naiWidth: NAI_DEFAULTS.naiWidth,
+                naiHeight: NAI_DEFAULTS.naiHeight,
+                naiForceSize: NAI_DEFAULTS.naiForceSize,
+                naiSampler: NAI_DEFAULTS.naiSampler,
+                naiSteps: NAI_DEFAULTS.naiSteps,
+                naiScale: NAI_DEFAULTS.naiScale,
+                naiRescale: NAI_DEFAULTS.naiRescale,
+                naiMedium: NAI_DEFAULTS.naiMedium,
+                naiMediumNegativeWeight: NAI_DEFAULTS.naiMediumNegativeWeight,
+                naiAllowPaid: NAI_DEFAULTS.naiAllowPaid,
+                naiSaveQuality: NAI_DEFAULTS.naiSaveQuality,
             }
             : {}),
     }

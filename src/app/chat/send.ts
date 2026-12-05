@@ -282,6 +282,20 @@ export async function sendChatMain(ctx: ChatCtx, continued = false): Promise<voi
     }
     deps.notifyDatabaseChanged()
     deps.markDatabaseChanged()
+    // 응답 완료 후 서버 내장 삽화 자동 생성 스위치가 켜져 있으면 백그라운드로 실행한다(브라우저 종료와 무관하게 완주).
+    const finalMsgs = getTargetMessages()
+    if (
+        deps.onAutoIllustrate
+        && finalMsgs
+        && previousLength < finalMsgs.length
+        && finalMsgs[finalMsgs.length - 1]?.role === 'char'
+        && deps.getDb().illustrationSettings?.enabled !== false
+        && deps.getDb().illustrationSettings?.autoGenerate === true
+    ) {
+        void deps.onAutoIllustrate(targetCharId, targetChatPage, finalMsgs.length - 1).catch((err) => {
+            deps.logger.error('[삽화 자동 생성 오류]', err)
+        })
+    }
     // 사용자가 아직 같은 캐릭터를 보고 있을 때만 제안을 요청한다.
     if (ctx.selectedCharID() === targetCharId) {
         void requestSuggestionsAfterSend(ctx)

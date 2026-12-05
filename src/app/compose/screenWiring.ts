@@ -20,6 +20,7 @@ import { importChat } from '../characters/chatImport'
 import { addGroupChar, rmCharFromGroup } from '../characters/groupMembers'
 import { createChatCopyName } from '../chat/navigation'
 import type { ChatUseCases } from '../chat'
+import { createIllustrationService } from '../illustration/service'
 import { changeChar } from '../characters/changeChar'
 import type { ChangeCharDeps } from '../characters/changeChar'
 import { downloadRisuHub } from '../realm/hubDownload'
@@ -417,6 +418,20 @@ export function registerScreenActions(
         saveAsset: (data, customId, fileName) => saveAsset(data, customId, fileName),
         // 원본 Chat.svelte:847-855 의 navigator.clipboard.writeText. 설정 화면의 copyText 와 같은 브라우저 수단을 쓴다.
         copyText: (session, text) => createBrowserPorts(server, session).actions.copyText(text),
+        illustrations: (session) => createIllustrationService({
+            getDb,
+            blobStore: deps.blobStore,
+            http: getEngine(session).http,
+            image: deps.image,
+            clock: deps.clock,
+            ids: deps.ids,
+            random: deps.random,
+            logger: deps.logger,
+            requestTextWithModel: (model, messages) => getEngine(session).requestTextWithUnifiedModel(model, messages),
+            notifyDatabaseChanged: () => server.sessions.notifyDatabaseChanged('characters'),
+            markDatabaseChanged: () => server.markDatabaseChanged(session),
+            alertError: (msg) => session.dialog.alertError(msg),
+        }),
         // 원본 DefaultChatScreen.svelte:450-504 (canvas 로 그려 내려받기). 서버는 그림을 그릴 수 없어 아직 연결하지 못했다.
         async screenShot() {
             throw new NotConnectedError('채팅 화면 캡처(원본 DefaultChatScreen.svelte:450-504)')
@@ -515,6 +530,7 @@ export function registerScreenActions(
         clock: deps.clock,
         ids: deps.ids,
         assets,
+        blobStore: deps.blobStore,
         image: deps.image,
         sleep: (ms) => deps.timers.sleep(ms),
         remote: { openrouter: engines.remote.openrouter, nanoGPT: engines.remote.nanoGPT, ollama: engines.remote.ollama },

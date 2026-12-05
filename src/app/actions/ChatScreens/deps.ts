@@ -2,6 +2,7 @@
 import type { Database } from '../../../domain/database'
 import type { Logger } from '../../../ports/logger'
 import type { ChatUseCases } from '../../chat'
+import type { IllustrationService } from '../../illustration/service'
 import type { Session } from '../../session/session'
 import type { PickedFile } from '../../shared/fileTransfer'
 
@@ -20,4 +21,6 @@ export interface ChatScreensActionDeps {
     // 원본 Chat.svelte:836-847 의 navigator.clipboard.writeText 자리. 클립보드 쓰기는 브라우저 일이라 조립이 연결한다(client/ 가 받아 쓴다).
     // 없으면 복사 동작은 '아직 연결되지 않음' 오류로 끝난다. 조립 쪽에서는 screenWiring 의 copyText 와 같은 수단을 넘기면 된다.
     copyText?(session: Session, text: string): Promise<void>
+    // 서버 내장 삽화 생성·재생성·삭제 서비스(선택).
+    illustrations?(session: Session): IllustrationService
 }

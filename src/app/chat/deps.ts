@@ -78,4 +78,6 @@ export interface ChatUseCaseDeps {
     notifyDatabaseChanged(): void
     // 저장 시점을 올린다(원본은 DBState 의 $state 가 알아챘다).
     markDatabaseChanged(): void
+    // 서버 내장 삽화 자동 생성(응답 완료 후 백그라운드 실행, 선택).
+    onAutoIllustrate?(charIndex: number, chatPage: number, messageIndex: number): Promise<void>
 }

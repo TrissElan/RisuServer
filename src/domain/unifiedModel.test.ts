@@ -26,13 +26,11 @@ describe('resolveUnifiedModelUrl', () => {
             .toBe('https://proxy.test/v1beta/models/gemini-2.5-pro:streamGenerateContent')
     })
 
-    it('이미지·TTS·임베딩 포맷에서도 뒷경로를 자동 결합하고 중복을 방지한다', () => {
-        expect(resolveUnifiedModelUrl({ format: 'openai-images', baseUrl: 'https://img.test/v1', model: 'gpt-image-1' }))
-            .toBe('https://img.test/v1/images/generations')
-        expect(resolveUnifiedModelUrl({ format: 'openai-images', baseUrl: 'https://img.test/v1/images/generations', model: 'gpt-image-1' }))
-            .toBe('https://img.test/v1/images/generations')
-        expect(resolveUnifiedModelUrl({ format: 'webui', baseUrl: 'http://127.0.0.1:7860', model: '' }))
-            .toBe('http://127.0.0.1:7860/sdapi/v1/txt2img')
+    it('이미지(NovelAI)·TTS·임베딩 포맷에서도 뒷경로를 자동 결합하고 중복을 방지한다', () => {
+        expect(resolveUnifiedModelUrl({ format: 'novelai', baseUrl: 'https://image.novelai.net', model: 'nai-diffusion-5-full' }))
+            .toBe('https://image.novelai.net/ai/generate-image')
+        expect(resolveUnifiedModelUrl({ format: 'novelai', baseUrl: 'https://image.novelai.net/ai/generate-image', model: 'nai-diffusion-5-full' }))
+            .toBe('https://image.novelai.net/ai/generate-image')
         expect(resolveUnifiedModelUrl({ format: 'openai-speech', baseUrl: 'https://tts.test/v1', model: 'tts-1' }))
             .toBe('https://tts.test/v1/audio/speech')
         expect(resolveUnifiedModelUrl({ format: 'elevenlabs', baseUrl: 'https://api.elevenlabs.io/v1', model: '', ttsVoice: 'voice-1' }))

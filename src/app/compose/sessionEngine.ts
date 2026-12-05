@@ -86,6 +86,8 @@ export interface SessionEngine {
     summarizeHypaV3(oaiMessages: import('../../domain/chat').OpenAIChat[]): Promise<string>
     // 통합 모델 관리 화면의 연결 테스트에 쓴다.
     testUnifiedModel(target: UnifiedModel): Promise<{ ok: boolean, message: string }>
+    // 모델 관리에 등록된 임의의 Text 모델로 별도 AI 요청을 보낸다(삽화 그림 설명 생성 등).
+    requestTextWithUnifiedModel(target: UnifiedModel, messages: import('../../domain/chat').OpenAIChat[]): Promise<string>
     readonly requestChatData: ReturnType<typeof createRequestChatData>
     readonly requestChatDataMain: ReturnType<typeof createRequestChatDataMain>
     readonly processScriptFull: ProcessScriptFull
@@ -340,37 +342,6 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                 if (!unified) {
                     return db
                 }
-                if (unified.format === 'openai-images') {
-                    return {
-                        ...db,
-                        sdProvider: 'openai-compat',
-                        openaiCompatImage: {
-                            ...db.openaiCompatImage,
-                            url: resolveUnifiedModelUrl(unified),
-                            key: resolveUnifiedModelApiKey(db, unified),
-                            model: unified.model || db.openaiCompatImage.model,
-                            size: unified.imageSize || db.openaiCompatImage.size,
-                            quality: unified.imageQuality || db.openaiCompatImage.quality,
-                        },
-                    }
-                }
-                if (unified.format === 'comfyui') {
-                    return {
-                        ...db,
-                        sdProvider: 'comfyui',
-                        comfyUiUrl: unified.useFullUrl
-                            ? unified.baseUrl.trim()
-                            : (unified.baseUrl.trim() || 'http://127.0.0.1:8188'),
-                    }
-                }
-                if (unified.format === 'webui') {
-                    return {
-                        ...db,
-                        sdProvider: 'webui',
-                        webUiUrl: resolveUnifiedModelUrl(unified),
-                        webUiUseFullUrl: unified.useFullUrl === true,
-                    }
-                }
                 if (unified.format === 'novelai') {
                     return {
                         ...db,
@@ -378,6 +349,15 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
                         NAIImgUrl: resolveUnifiedModelUrl(unified),
                         NAIApiKey: resolveUnifiedModelApiKey(db, unified) || db.NAIApiKey,
                         NAIImgModel: unified.model || db.NAIImgModel,
+                        NAIImgConfig: {
+                            ...db.NAIImgConfig,
+                            width: unified.naiWidth ?? db.NAIImgConfig.width,
+                            height: unified.naiHeight ?? db.NAIImgConfig.height,
+                            sampler: unified.naiSampler ?? db.NAIImgConfig.sampler,
+                            steps: unified.naiSteps ?? db.NAIImgConfig.steps,
+                            scale: unified.naiScale ?? db.NAIImgConfig.scale,
+                            cfg_rescale: unified.naiRescale ?? db.NAIImgConfig.cfg_rescale,
+                        },
                     }
                 }
                 return db
@@ -603,38 +583,47 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         extractXmlNodeTexts: (xml) => deps.extractXmlNodeTexts(xml),
     }
 
+    const requestTextWithUnifiedModel = async (target: UnifiedModel, messages: import('../../domain/chat').OpenAIChat[]): Promise<string> => {
+        const tempDb = new Proxy(getDb(), {
+            get(obj, key, receiver) {
+                if (key === 'unifiedModels') {
+                    return [target]
+                }
+                if (key === 'unifiedModelSlots') {
+                    return { textMain: target.id }
+                }
+                return Reflect.get(obj, key, receiver)
+            },
+        })
+        const req = createRequestChatDataMain({
+            ...requestDeps,
+            getSettings: () => tempDb,
+            selection: {
+                getCurrentCharacter: () => selection.character(),
+                getCurrentChat: () => ({ message: [], note: '', name: 'illustration', localLore: [] }),
+            },
+        })
+        const res = await req({
+            formated: messages,
+            bias: {},
+            maxTokens: target.maxResponse && target.maxResponse > 0 ? target.maxResponse : 1500,
+            useStreaming: false,
+            noMultiGen: true,
+        }, 'model')
+        if (res.type === 'success') {
+            return String(res.result)
+        }
+        throw new Error(String(res.result))
+    }
+
     const testUnifiedModel = async (target: UnifiedModel): Promise<{ ok: boolean, message: string }> => {
         if (target.kind === 'text') {
-            const testDb = new Proxy(getDb(), {
-                get(obj, key, receiver) {
-                    if (key === 'unifiedModels') {
-                        return [target]
-                    }
-                    if (key === 'unifiedModelSlots') {
-                        return { textMain: target.id }
-                    }
-                    return Reflect.get(obj, key, receiver)
-                },
-            })
-            const testRequest = createRequestChatDataMain({
-                ...requestDeps,
-                getSettings: () => testDb,
-                selection: {
-                    getCurrentCharacter: () => selection.character(),
-                    getCurrentChat: () => ({ message: [], note: '', name: 'test', localLore: [] }),
-                },
-            })
-            const res = await testRequest({
-                formated: [{ role: 'user', content: 'Reply with OK.' }],
-                bias: {},
-                maxTokens: 32,
-                useStreaming: false,
-                noMultiGen: true,
-            }, 'model')
-            if (res.type === 'success') {
-                return { ok: true, message: `성공: ${String(res.result).slice(0, 120)}` }
+            try {
+                const text = await requestTextWithUnifiedModel(target, [{ role: 'user', content: 'Reply with OK.' }])
+                return { ok: true, message: `성공: ${text.slice(0, 120)}` }
+            } catch (error) {
+                return { ok: false, message: `실패: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}` }
             }
-            return { ok: false, message: `실패: ${String(res.result).slice(0, 200)}` }
         }
         if (target.kind === 'embedding') {
             const testEnv: EmbeddingEnvironment = {
@@ -670,6 +659,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         loadLorebookPrompt: lorebookPrompt,
         summarizeHypaV3,
         testUnifiedModel,
+        requestTextWithUnifiedModel,
         requestChatData,
         requestChatDataMain,
         processScriptFull: (char, data, mode, chatID, cbs) => regexProcessor.processScriptFull(regexCtx, char, data, mode, chatID, cbs),

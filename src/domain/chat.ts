@@ -1,6 +1,7 @@
 // 채팅과 메시지의 저장 형식. OpenAIChat 은 메시지의 promptInfo.promptText 에 저장되므로 함께 둔다.
 import type { SerializableHypaV2Data, SerializableHypaV3Data } from './memory'
 import type { loreBook } from './lorebook'
+import type { MessageIllustration } from './illustration'
 import type { ChatUnifiedModelBinding } from './unifiedModel'
 
 // 원본: reference/src/ts/storage/database.svelte.ts:28-28
@@ -51,6 +52,8 @@ export interface Message{
     data: string
     // DB 에 별도 보존되는 생각의 사슬(편집 모드·AI 요청 본문에서는 제외하고 뇌 아이콘 창에서만 조회)
     thoughts?: string[]
+    // 서버 내장 삽화(본문 data 와 분리해 저장하여 채팅 AI 요청·편집 모드에 섞이지 않도록 한다)
+    illustrations?: MessageIllustration[]
     saying?: string
     chatId?:string
     time?: number

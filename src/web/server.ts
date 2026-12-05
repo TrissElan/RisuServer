@@ -78,7 +78,7 @@ function isSameClientInfo(a: ClientInfo, b: ClientInfo): boolean {
 
 export function createWebServer(deps: WebServerDeps): WebServer {
     const port = deps.port ?? 6001
-    const maxBody = deps.maxBodyBytes ?? 100 * 1024 * 1024
+    const maxBody = deps.maxBodyBytes ?? 1024 * 1024 * 1024
     const actionWaitMs = deps.actionWaitMs ?? 1000
     const allowedOrigins = deps.allowedOrigins ?? []
     const cookieMaxAge = deps.loginCookieMaxAgeSec ?? 400 * 24 * 60 * 60
@@ -90,7 +90,7 @@ export function createWebServer(deps: WebServerDeps): WebServer {
     const devices = createDeviceAuth({ store: deps.authStore, ids: deps.ids })
     const loginLimiter = createRateLimiter({ clock: deps.clock, windowMs: LOGIN_LIMIT.windowMs, max: LOGIN_LIMIT.max })
     const pageLimiter = createRateLimiter({ clock: deps.clock, windowMs: PAGE_LIMIT.windowMs, max: PAGE_LIMIT.max })
-    const uploads = createUploadStore({ clock: deps.clock, ids: deps.ids, random: deps.random, ttlMs: deps.uploadTtlMs ?? 10 * 60 * 1000 })
+    const uploads = createUploadStore({ clock: deps.clock, ids: deps.ids, random: deps.random, ttlMs: deps.uploadTtlMs ?? 10 * 60 * 1000, maxBytesPerSession: deps.maxUploadBytesPerSession })
     const downloads = createDownloadStore({ clock: deps.clock, ids: deps.ids, random: deps.random, ttlMs: deps.downloadTtlMs ?? 5 * 60 * 1000 })
     const runtimes = new Map<string, Runtime>()
     let setupToken = ''

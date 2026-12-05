@@ -12,6 +12,7 @@ import { ChatBody } from './ChatBody'
 import { renderGenInfo } from './ChatParts/genInfo'
 import { renderGuiHtml } from './ChatParts/guiHtml'
 import { renderIconButtons } from './ChatParts/iconButtons'
+import { renderIllustrationEditModal } from './ChatParts/illustrations'
 import { renderSenderIcon } from './ChatParts/senderIcon'
 import { renderTextBox } from './ChatParts/textBox'
 import type { ChatProps, ChatBodyProps, ChatState } from './ChatParts/types'
@@ -98,7 +99,9 @@ export const Chat = async (props: ChatComponentProps, ctx: ViewContext): Promise
         ? html`<div class="${props.disabled === true ? 'w-full border-t-2 border-dashed border-blue-500' : 'w-full border-t-2 border-dashed border-amber-500'}"></div>`
         : EMPTY
 
-    return html`${disabledTop}${main}${disabledBottom}`
+    const editModal = idx >= 0 ? renderIllustrationEditModal(idx, ctx) : EMPTY
+
+    return html`${disabledTop}${main}${disabledBottom}${editModal}`
 }
 
 async function renderInner(props: ChatComponentProps, ctx: ViewContext, state: ChatState, extra: { blankMessage: boolean, msgDisplay: string, renderRawStreaming: boolean }): Promise<Html> {

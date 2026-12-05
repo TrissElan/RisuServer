@@ -162,6 +162,23 @@ export function createSharpImageProcessor(): ImageProcessor {
         return toBytes(buf)
     }
 
+    const encodeWebp = async (data: Uint8Array, quality: number): Promise<Uint8Array> => {
+        const l = await load(data)
+        const q = Math.max(1, Math.min(100, Math.round(quality)))
+        const buf = await open(l).toColourspace('srgb').webp({ quality: q }).toBuffer()
+        return toBytes(buf)
+    }
+
+    const prepareReferencePng = async (data: Uint8Array, width: number, height: number): Promise<Uint8Array> => {
+        const l = await load(data)
+        const buf = await open(l)
+            .resize(width, height, { fit: 'cover', position: 'centre' })
+            .toColourspace('srgb')
+            .png()
+            .toBuffer()
+        return toBytes(buf)
+    }
+
     return {
         getSize,
         reencodeImage,
@@ -172,5 +189,7 @@ export function createSharpImageProcessor(): ImageProcessor {
         fitSquareOnBlack,
         gridPng,
         solidColorPng,
+        encodeWebp,
+        prepareReferencePng,
     }
 }

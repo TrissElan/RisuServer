@@ -61,9 +61,9 @@ describe('올린 파일 보관', () => {
 describe('올린 파일의 세션별 한도', () => {
     const sized = (size: number) => ({ name: 'a', type: 'text/plain', size, bytes: new Uint8Array(0) })
 
-    it('한도는 개수 64, 합계 256 MiB 이다', () => {
+    it('한도는 개수 64, 합계 2 GiB 이다', () => {
         expect(MAX_UPLOADS_PER_SESSION).toBe(64)
-        expect(MAX_UPLOAD_BYTES_PER_SESSION).toBe(256 * 1024 * 1024)
+        expect(MAX_UPLOAD_BYTES_PER_SESSION).toBe(2 * 1024 * 1024 * 1024)
     })
 
     it('개수가 한도를 넘으면 BodyTooLargeError, 다른 세션에는 영향이 없다', () => {
@@ -79,10 +79,9 @@ describe('올린 파일의 세션별 한도', () => {
     it('합계 크기가 한도를 넘으면 BodyTooLargeError(딱 한도까지는 받는다)', () => {
         const store = createUploadStore({ ...parts(), ttlMs: 1000 })
         const mib = 1024 * 1024
-        store.put('s1', sized(100 * mib))
-        store.put('s1', sized(100 * mib))
-        expect(() => store.put('s1', sized(57 * mib))).toThrow(BodyTooLargeError)
-        expect(() => store.put('s1', sized(56 * mib))).not.toThrow()
+        store.put('s1', sized(1024 * mib))
+        expect(() => store.put('s1', sized(1025 * mib))).toThrow(BodyTooLargeError)
+        expect(() => store.put('s1', sized(1024 * mib))).not.toThrow()
         expect(() => store.put('s1', sized(1))).toThrow(BodyTooLargeError)
     })
 

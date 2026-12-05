@@ -58,7 +58,16 @@ const VALID_FIELDS = [
     'name', 'format', 'baseUrl', 'useFullUrl', 'apiKeyRef', 'apiKey', 'model',
     'maxContext', 'maxResponse', 'temperature', 'useStreaming', 'decoupledStreaming',
     'thinkingMode', 'reasoningEffort', 'thinkingBudget', 'systemPromptMode',
-    'imageSize', 'imageQuality', 'ttsVoice', 'additionalParams',
+    'imageSize', 'imageQuality',
+    'naiSizePreset', 'naiWidth', 'naiHeight', 'naiForceSize', 'naiSampler',
+    'naiSteps', 'naiScale', 'naiRescale', 'naiMedium', 'naiMediumNegativeWeight',
+    'naiAllowPaid', 'naiSaveQuality',
+    'ttsVoice', 'additionalParams',
+] as const
+const VALID_NAI_SIZE_PRESETS = ['square', 'portrait', 'landscape', 'custom'] as const
+const VALID_NAI_SAMPLERS = [
+    'k_euler_ancestral', 'k_euler', 'k_dpmpp_2s_ancestral', 'k_dpmpp_2m_sde',
+    'k_dpmpp_2m', 'k_dpmpp_sde', 'ddim_v3',
 ] as const
 const VALID_THINKING_MODES: readonly UnifiedThinkingMode[] = ['off', 'budget', 'adaptive', 'level']
 const VALID_REASONING_EFFORTS: readonly UnifiedReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -354,9 +363,19 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                     }
                     break
                 }
-                case 'model':
-                    model.model = parseText(input)
+                case 'model': {
+                    const nextModel = parseText(input)
+                    model.model = nextModel
+                    if (model.kind === 'image') {
+                        if (nextModel !== 'nai-diffusion-5-full') {
+                            model.naiMedium = false
+                        }
+                        if (nextModel.startsWith('nai-diffusion-5-') && model.naiSampler === 'ddim_v3') {
+                            model.naiSampler = 'k_euler_ancestral'
+                        }
+                    }
                     break
+                }
                 case 'maxContext':
                     model.maxContext = parseOptionalNumber(input)
                     break
@@ -420,6 +439,94 @@ export function registerUnifiedModelActions(registry: ActionRegistry, deps: Unif
                 case 'imageQuality':
                     model.imageQuality = parseText(input)
                     break
+                case 'naiSizePreset': {
+                    const preset = parseText(input).trim()
+                    if (!(VALID_NAI_SIZE_PRESETS as readonly string[]).includes(preset)) {
+                        throw new ActionInputError('크기 프리셋이 올바르지 않다')
+                    }
+                    model.naiSizePreset = preset as UnifiedModel['naiSizePreset']
+                    if (preset === 'square') {
+                        model.naiWidth = 1024
+                        model.naiHeight = 1024
+                    } else if (preset === 'portrait') {
+                        model.naiWidth = 832
+                        model.naiHeight = 1216
+                    } else if (preset === 'landscape') {
+                        model.naiWidth = 1216
+                        model.naiHeight = 832
+                    }
+                    break
+                }
+                case 'naiWidth': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiWidth = Math.max(64, Math.min(4096, Math.round(n / 64) * 64))
+                    }
+                    break
+                }
+                case 'naiHeight': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiHeight = Math.max(64, Math.min(4096, Math.round(n / 64) * 64))
+                    }
+                    break
+                }
+                case 'naiForceSize':
+                    model.naiForceSize = parseBoolean(input)
+                    break
+                case 'naiSampler': {
+                    const s = parseText(input).trim()
+                    if ((VALID_NAI_SAMPLERS as readonly string[]).includes(s)) {
+                        model.naiSampler = s
+                    }
+                    break
+                }
+                case 'naiSteps': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiSteps = Math.max(1, Math.min(50, Math.round(n)))
+                    }
+                    break
+                }
+                case 'naiScale': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiScale = Math.max(0.1, Math.min(20, n))
+                    }
+                    break
+                }
+                case 'naiRescale': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiRescale = Math.max(0, Math.min(1, n))
+                    }
+                    break
+                }
+                case 'naiMedium':
+                    model.naiMedium = parseBoolean(input)
+                    break
+                case 'naiMediumNegativeWeight': {
+                    const n = parseOptionalNumber(input)
+                    if (n !== undefined) {
+                        model.naiMediumNegativeWeight = Math.max(0.1, Math.min(5, n))
+                    }
+                    break
+                }
+                case 'naiAllowPaid':
+                    model.naiAllowPaid = parseBoolean(input)
+                    break
+                case 'naiSaveQuality': {
+                    const raw = parseText(input).trim()
+                    if (raw === 'orig_png') {
+                        model.naiSaveQuality = 'orig_png'
+                    } else {
+                        const n = Number(raw)
+                        if (Number.isFinite(n)) {
+                            model.naiSaveQuality = Math.max(5, Math.min(100, Math.round(n)))
+                        }
+                    }
+                    break
+                }
                 case 'ttsVoice':
                     model.ttsVoice = parseText(input)
                     break

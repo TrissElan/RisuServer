@@ -75,7 +75,7 @@ export const Settings: Component<SettingsProps> = async (props, ctx) => {
             const pluginMenus = lite ? [] : await Promise.all(menus.map(async (menu, i) => html`<button class="flex gap-2 items-center hover:text-textcolor text-textcolor2"${act({ name: SETTINGS_ACTION.pluginMenu, args: { index: i, id: menu.id } })}>${await pluginIcon(menu, c)}<span>${menu.name}</span></button>`))
             const showLegacy = db?.showLegacyModelSettings === true
             menuList = html`<div${classAttr('flex h-full flex-col p-4 pt-8 gap-2 overflow-y-auto relative rs-setting-cont-3 shrink-0', { 'w-full': full, 'bg-darkbg': !mobileGui, 'bg-bgcolor': mobileGui })}>${
-                when(!lite, () => html`${menuButton(index, 16, [16], 'SlidersHorizontalIcon', '모델 관리')}${menuButton(index, 13, [13], 'FileTextIcon', '프롬프트 프리셋')}${menuButton(index, 18, [18], 'Brain', '장기기억')}${
+                when(!lite, () => html`${menuButton(index, 16, [16], 'SlidersHorizontalIcon', '모델 관리')}${menuButton(index, 13, [13], 'FileTextIcon', '프롬프트 프리셋')}${menuButton(index, 18, [18], 'Brain', '장기기억')}${menuButton(index, 19, [19], 'Image', '삽화 관리')}${
                     when(showLegacy, () => html`${menuButton(index, 1, [1], 'BotIcon', `${language.chatBot} (기존)`)}${menuButton(index, 2, [2], 'Sailboat', `${language.otherBots} (기존)`)}`)
                 }${menuButton(index, 12, [12], 'ContactIcon', language.persona)}${menuButton(index, 3, [3], 'MonitorIcon', language.display)}`)
             }${menuButton(index, 10, [10], 'LanguagesIcon', language.language)}${

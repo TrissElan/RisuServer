@@ -16,6 +16,7 @@ import type { RisuPlugin } from './plugin'
 import type { PromptItem, PromptSettings } from './prompt'
 import type { customscript } from './script'
 import type { TranslatorPreset } from './translator'
+import type { IllustrationSettings } from './illustration'
 import type { ApiKeyPoolEntry, UnifiedModel, UnifiedModelSlots } from './unifiedModel'
 
 // 원본: reference/src/ts/storage/database.svelte.ts:809-1291
@@ -506,4 +507,6 @@ export interface Database{
     unifiedModelSlots?: UnifiedModelSlots
     apiKeyPool?: ApiKeyPoolEntry[]
     showLegacyModelSettings?: boolean
+    // 서버 내장 삽화 생성 파이프라인 설정
+    illustrationSettings?: IllustrationSettings
 }

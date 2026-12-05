@@ -566,17 +566,17 @@ describe('올린 파일 한도', () => {
         expect(await over.json()).toEqual({ error: 'Payload too large' })
     })
 
-    it('합계 크기가 256 MiB 를 넘으면 413', async () => {
-        const h = await start({ deps: { maxBodyBytes: 200 * 1024 * 1024 } })
+    it('합계 크기가 세션 한도를 넘으면 413', async () => {
+        const h = await start({ deps: { maxBodyBytes: 200, maxUploadBytesPerSession: 256 } })
         const client = await loggedInClient(h)
         await page(client)
-        const big = new Uint8Array(100 * 1024 * 1024)
+        const chunk = new Uint8Array(100)
         for (let i = 0; i < 2; i++) {
-            const ok = await client.request('/_/upload', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: big })
+            const ok = await client.request('/_/upload', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: chunk })
             expect(ok.status).toBe(200)
             await ok.arrayBuffer()
         }
-        const over = await client.request('/_/upload', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(57 * 1024 * 1024) })
+        const over = await client.request('/_/upload', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(57) })
         expect(over.status).toBe(413)
     })
 })

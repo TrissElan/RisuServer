@@ -67,4 +67,8 @@ export interface ImageProcessor {
     // 원본: reference/src/ts/persona.ts:62-71 (256x256, rgb(100,116,139))
     // 입력 그림 없음.
     solidColorPng(width: number, height: number, color: RgbColor): Promise<Uint8Array>
+    // 지정 품질(1~100)로 WebP 변환(서버 내장 삽화 저장용).
+    encodeWebp?(data: Uint8Array, quality: number): Promise<Uint8Array>
+    // 지정 크기에 맞춰 중앙 크롭(cover) 후 PNG 변환(NovelAI V5 참고 사진 준비용).
+    prepareReferencePng?(data: Uint8Array, width: number, height: number): Promise<Uint8Array>
 }

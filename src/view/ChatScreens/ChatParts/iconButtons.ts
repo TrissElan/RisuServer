@@ -73,6 +73,10 @@ export function renderMajorIconButtons(props: ChatProps, ctx: ViewContext, state
             const thoughtsLabel = showNames ? html`<span class="ml-1">생각의 사슬</span>` : EMPTY
             parts.push(html`<button type="button" title="생각의 사슬 보기" class="flex items-center hover:text-blue-500 transition-colors button-icon-thoughts"${act({ name: CHAT_ACTION.showThoughts, args: { idx } })}>${icon('BrainIcon', { size: 20 })}${thoughtsLabel}</button>`)
         }
+        if (db.illustrationSettings?.enabled !== false && props.role === 'char' && !state.blankMessage && !state.isOptimizedStreamingMessage) {
+            const illLabel = showNames ? html`<span class="ml-1">삽화 생성</span>` : EMPTY
+            parts.push(html`<button type="button" title="삽화 생성" class="flex items-center hover:text-blue-500 transition-colors button-icon-illustrate"${act({ name: CHAT_ACTION.generateIllustration, args: { idx }, detach: true })}>${icon('Image', { size: 20 })}${illLabel}</button>`)
+        }
         // 원본: 873-881 (ConnectionOpenStore 이 거짓일 때만 지우기 단추). ConnectionOpenStore 은 제외 기능이라 항상 거짓으로 본다.
         // 원본은 onclick={(e) => rm(e, false)} 와 use:longpress={(e) => rm(e, true)} 두 자리다. shiftKey 는 이벤트 필드로 보낸다.
         const rmLabel = showNames ? html`<span class="ml-1">${ctx.language.remove}</span>` : EMPTY
