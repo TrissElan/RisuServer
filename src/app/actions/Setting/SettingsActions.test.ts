@@ -21,7 +21,7 @@ function setup(client?: { screenWidth: number, screenHeight: number, language: s
 describe('Settings 동작', () => {
     it('selectMenu: 메뉴 단추의 번호만 받는다(77 은 후원자 메뉴가 없으므로 거절)', async () => {
         const t = setup()
-        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18]) {
+        for (const index of [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18, 19]) {
             expect((await t.run(SETTINGS_ACTION.selectMenu, { index })).status, String(index)).toBe('started')
             expect(t.session.stores.SettingsMenuIndex.get()).toBe(index)
         }

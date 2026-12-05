@@ -39,8 +39,8 @@ export const SETTINGS_ACTION = {
     closeLoreList: `${SETTINGS}#closeLoreList`,
 } as const
 
-// 메뉴 번호: 16(통합 모델 관리, 기본), 13(프롬프트 프리셋), 18(장기기억 HypaV3), 기존 레거시 1·2 포함.
-export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18]
+// 메뉴 번호: 16(통합 모델 관리, 기본), 13(프롬프트 프리셋), 18(장기기억 HypaV3), 19(삽화 관리), 기존 레거시 1·2 포함.
+export const SETTINGS_MENU_INDEXES: readonly number[] = [0, 1, 2, 3, 4, 6, 10, 11, 12, 13, 14, 15, 16, 18, 19]
 
 // 원본 Settings.svelte 의 $state openLoreList (27행)
 export function settingsLocalState(local: LocalStateAccess) {
