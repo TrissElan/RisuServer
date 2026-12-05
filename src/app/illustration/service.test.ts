@@ -201,5 +201,14 @@ describe('삽화 생성 서비스', () => {
         expect(novelAiCalls[0]).toContain('1girl, library, smiling')
         expect(msg.illustrations).toHaveLength(1)
         expect(msg.illustrations![0].status).toBe('done')
+
+        // 설정에서 활성 프리셋을 바꾼 뒤 '설명 재작성(redraft)'을 누르면 새 프리셋과 새 그림 설명으로 후보가 추가된다.
+        db.illustrationSettings!.activeStylePresetId = 'preset-cute'
+        await service.redraft(0, 0, 1, msg.illustrations![0].id)
+        expect(directorCalls).toBe(3)
+        expect(novelAiCalls).toHaveLength(2)
+        expect(msg.illustrations![0].prompt.stylePresetId).toBe('preset-cute')
+        expect(msg.illustrations![0].variants).toHaveLength(2)
+        expect(msg.illustrations![0].finalBasePrompt).toContain('soft outlines')
     })
 })

@@ -192,6 +192,7 @@ Core directing rules:
 3. Separate background vs characters:
    - "basePrompt" MUST start with accurate visible people count (e.g. "1girl, solo" or "1girl, 1boy") matching the number of visible people in "characters", followed by framing/camera ("close-up", "cowboy shot", "full body", "from above", "from below", "pov", "dutch angle", "depth of field"), overall action, lighting, and background.
    - Each visible person gets their own entry in "characters" with normalized center coordinates x, y in [0.1, 0.9] (x: left=0 to right=1, y: top=0 to bottom=1; e.g. 0.25 and 0.75 for two people side by side).
+   - Inside each "characters" entry, start with singular "girl", "boy", "woman", or "man" — do NOT put count tags like "1girl" or "1boy" inside character slots (count tags belong ONLY in "basePrompt").
    - Direct gaze naturally toward the interacting partner or subject; use "looking at viewer" only for explicit POV/camera eye contact.
 4. SFW vs NSFW accuracy:
    - For ordinary non-sexual scenes with no undressing, add weak "0.6::nsfw::" to "globalUc" so unintended nudity does not appear.
@@ -232,6 +233,42 @@ const VALID_SIZE_MODES: readonly IllustrationSizeMode[] = ['three', 'two', 'fixe
 const VALID_POSITION_MODES: readonly IllustrationPositionMode[] = ['risu', 'nai']
 const VALID_SEED_MODES: readonly IllustrationSeedMode[] = ['random', 'response', 'chat']
 
+// 구버전 기본 지시문(v1). 사용자가 수정하지 않고 구버전 기본값을 그대로 쓰고 있으면 새 연출 지시문으로 자동 갱신한다.
+const LEGACY_V1_ILLUSTRATION_INSTRUCTION = `You are a visual scene director for NovelAI V5 anime illustrations.
+Read the numbered paragraphs of the latest story response and output ONLY valid JSON (no markdown fences, no commentary).
+
+Output schema:
+{
+  "illustrations": [
+    {
+      "afterParagraph": 1,
+      "orientation": "portrait" | "landscape" | "square",
+      "basePrompt": "danbooru-style English tags for composition, lighting, background, mood, camera angle, character count (e.g. 1girl, solo, indoors, window, warm sunlight)",
+      "globalUc": "negative tags to avoid (e.g. lowres, bad anatomy, text, watermark)",
+      "characters": [
+        {
+          "name": "character name",
+          "prompt": "appearance, hair, eyes, outfit, expression, pose, action tags",
+          "uc": "character-specific negative tags if needed",
+          "center": { "x": 0.5, "y": 0.5 }
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- Pick the most vivid, emotionally striking, or visually dramatic moment(s) in the response.
+- Set "afterParagraph" to the 1-based paragraph number right after the depicted moment.
+- Output at most the requested number of illustrations.
+- Use concise English danbooru tags separated by commas. Do not include artist/style tags (handled by the user's style preset).
+- For each visible character, include a "characters" entry with normalized center coordinates x, y in [0.1, 0.9] (x: left=0 to right=1, y: top=0 to bottom=1).
+- Choose "portrait" for vertical character focus, "landscape" for wide scenes or multiple characters side by side, "square" for balanced framing.`
+
+function isLegacyV1Instruction(text: string): boolean {
+    return text.replace(/\r\n/g, '\n').trim() === LEGACY_V1_ILLUSTRATION_INSTRUCTION
+}
+
 export function normalizeIllustrationSettings(raw?: Partial<IllustrationSettings> | null): IllustrationSettings {
     const base = defaultIllustrationSettings()
     if (!raw || typeof raw !== 'object') {
@@ -241,13 +278,15 @@ export function normalizeIllustrationSettings(raw?: Partial<IllustrationSettings
         ? Math.max(1, Math.min(3, Math.trunc(raw.maxPerMessage)))
         : base.maxPerMessage
     const hasPresets = Array.isArray(raw.stylePresets)
+    const rawInstruction = typeof raw.promptInstruction === 'string' ? raw.promptInstruction : ''
+    const resolvedInstruction = rawInstruction.trim() === '' || isLegacyV1Instruction(rawInstruction)
+        ? base.promptInstruction
+        : rawInstruction
     return {
         enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
         autoGenerate: typeof raw.autoGenerate === 'boolean' ? raw.autoGenerate : base.autoGenerate,
         promptModelId: typeof raw.promptModelId === 'string' ? raw.promptModelId : base.promptModelId,
-        promptInstruction: typeof raw.promptInstruction === 'string' && raw.promptInstruction.trim() !== ''
-            ? raw.promptInstruction
-            : base.promptInstruction,
+        promptInstruction: resolvedInstruction,
         placement: VALID_PLACEMENTS.includes(raw.placement as IllustrationPlacement) ? raw.placement as IllustrationPlacement : base.placement,
         displayWidth: VALID_WIDTHS.includes(raw.displayWidth as IllustrationDisplayWidth) ? raw.displayWidth as IllustrationDisplayWidth : base.displayWidth,
         sizeMode: VALID_SIZE_MODES.includes(raw.sizeMode as IllustrationSizeMode) ? raw.sizeMode as IllustrationSizeMode : base.sizeMode,

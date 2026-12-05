@@ -1,6 +1,11 @@
 import * as fflate from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
-import { defaultIllustrationSettings, type IllustrationReferenceSet } from '../../domain/illustration'
+import {
+    DEFAULT_ILLUSTRATION_INSTRUCTION,
+    defaultIllustrationSettings,
+    normalizeIllustrationSettings,
+    type IllustrationReferenceSet,
+} from '../../domain/illustration'
 import { createEmptyUnifiedModel } from '../../domain/unifiedModel'
 import {
     applyStyleTemplate,
@@ -8,6 +13,7 @@ import {
     buildIllustrationDirectorMessages,
     composeIllustrationPrompts,
     deriveIllustrationSeed,
+    normalizeCharacterSlotPrompt,
     parseIllustrationDirectorOutput,
     parseIllustrationDirectorResponse,
     parseTagReplaceRules,
@@ -104,6 +110,52 @@ Actual result: {"illustrations":[{"afterParagraph":1,"orientation":"landscape","
         expect(composed.basePrompt).toBe('masterpiece, 1girl, detailed background, smile, no text, warm lighting')
         expect(composed.globalUc).toBe('lowres, text, watermark')
         expect(composed.characters[0].prompt).toBe('blonde hair')
+        expect(normalizeCharacterSlotPrompt('1girl, blue hair, 1.2::1boy::')).toBe('girl, blue hair, 1.2::boy::')
+    })
+
+    it('매우 긴 캐릭터 카드에서도 외형(Appearance) 섹션을 우선 보존하고 구버전 기본 지시문을 자동 갱신한다', () => {
+        const longProfile = `### 1. Basic Information\n${'A'.repeat(12000)}\n### 2. Appearance\nSilver long twintails, violet eyes, navy ribbon\n### 3. Background\n${'B'.repeat(12000)}`
+        const msgs = buildIllustrationDirectorMessages({
+            instruction: 'SYS',
+            messageText: '문단1',
+            characterProfile: longProfile,
+            maxCount: 1,
+            sizeMode: 'three',
+        })
+        expect(msgs[1].content).toContain('Silver long twintails, violet eyes, navy ribbon')
+
+        const legacyV1 = `You are a visual scene director for NovelAI V5 anime illustrations.
+Read the numbered paragraphs of the latest story response and output ONLY valid JSON (no markdown fences, no commentary).
+
+Output schema:
+{
+  "illustrations": [
+    {
+      "afterParagraph": 1,
+      "orientation": "portrait" | "landscape" | "square",
+      "basePrompt": "danbooru-style English tags for composition, lighting, background, mood, camera angle, character count (e.g. 1girl, solo, indoors, window, warm sunlight)",
+      "globalUc": "negative tags to avoid (e.g. lowres, bad anatomy, text, watermark)",
+      "characters": [
+        {
+          "name": "character name",
+          "prompt": "appearance, hair, eyes, outfit, expression, pose, action tags",
+          "uc": "character-specific negative tags if needed",
+          "center": { "x": 0.5, "y": 0.5 }
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- Pick the most vivid, emotionally striking, or visually dramatic moment(s) in the response.
+- Set "afterParagraph" to the 1-based paragraph number right after the depicted moment.
+- Output at most the requested number of illustrations.
+- Use concise English danbooru tags separated by commas. Do not include artist/style tags (handled by the user's style preset).
+- For each visible character, include a "characters" entry with normalized center coordinates x, y in [0.1, 0.9] (x: left=0 to right=1, y: top=0 to bottom=1).
+- Choose "portrait" for vertical character focus, "landscape" for wide scenes or multiple characters side by side, "square" for balanced framing.`
+        expect(normalizeIllustrationSettings({ promptInstruction: legacyV1 }).promptInstruction).toBe(DEFAULT_ILLUSTRATION_INSTRUCTION)
+        expect(normalizeIllustrationSettings({ promptInstruction: '사용자 커스텀 지시문' }).promptInstruction).toBe('사용자 커스텀 지시문')
     })
 
     it('풍부한 맥락(프로필·로어북·페르소나·장기기억·외형기억·지정문단)과 memoryUpdates·시드 고정 모드를 처리한다', () => {
@@ -240,7 +292,10 @@ describe('NovelAI V5/V4.5 요청 조립 및 WebP 변환', () => {
         expect(p.params_version).toBe(4)
         expect(p.steps).toBe(14)
         expect(p.sampler).toBe('k_euler_ancestral')
-        expect(p.negative_prompt).toBe('')
+        expect(p.negative_prompt).toBeUndefined()
+        expect(p.v4_negative_prompt).toBeUndefined()
+        expect(p.ucPreset).toBeUndefined()
+        expect(p.characterPrompts).toHaveLength(1)
         expect(built.body.input).toContain('-1.5::lowres::')
         expect(p.v4_prompt.caption.char_captions[0].char_caption).toContain('-1.5::angry::')
     })

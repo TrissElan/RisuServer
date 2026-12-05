@@ -1,6 +1,7 @@
 // 설정 > 삽화 관리 화면 동작.
 import type { Database } from '../../../../domain/database'
 import {
+    DEFAULT_ILLUSTRATION_EXTRA_NEGATIVE,
     DEFAULT_ILLUSTRATION_INSTRUCTION,
     defaultIllustrationStylePresets,
     normalizeIllustrationSettings,
@@ -39,6 +40,7 @@ export const ILLUSTRATION_SETTINGS_ACTION = {
     selectTab: `${ILLUSTRATION_SETTINGS}#selectTab`,
     setSetting: `${ILLUSTRATION_SETTINGS}#setSetting`,
     resetInstruction: `${ILLUSTRATION_SETTINGS}#resetInstruction`,
+    resetExtraNegative: `${ILLUSTRATION_SETTINGS}#resetExtraNegative`,
     addStylePreset: `${ILLUSTRATION_SETTINGS}#addStylePreset`,
     restoreDefaultStylePresets: `${ILLUSTRATION_SETTINGS}#restoreDefaultStylePresets`,
     setStylePresetField: `${ILLUSTRATION_SETTINGS}#setStylePresetField`,
@@ -198,6 +200,17 @@ export function registerIllustrationSettingsActions(
             const db = deps.getDatabase()
             if (!db) return
             ensureSettings(db).promptInstruction = DEFAULT_ILLUSTRATION_INSTRUCTION
+        },
+    })
+
+    registry.register<null, null>({
+        name: ILLUSTRATION_SETTINGS_ACTION.resetExtraNegative,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        run() {
+            const db = deps.getDatabase()
+            if (!db) return
+            ensureSettings(db).extraNegative = DEFAULT_ILLUSTRATION_EXTRA_NEGATIVE
         },
     })
 

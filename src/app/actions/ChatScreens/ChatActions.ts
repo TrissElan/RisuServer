@@ -83,6 +83,7 @@ export const CHAT_ACTION = {
     copyMessage: 'lib/ChatScreens/Chat.svelte#copyMessage',
     generateIllustration: 'lib/ChatScreens/Chat.svelte#generateIllustration',
     regenerateIllustration: 'lib/ChatScreens/Chat.svelte#regenerateIllustration',
+    redraftIllustration: 'lib/ChatScreens/Chat.svelte#redraftIllustration',
     selectIllustrationVariant: 'lib/ChatScreens/Chat.svelte#selectIllustrationVariant',
     deleteIllustration: 'lib/ChatScreens/Chat.svelte#deleteIllustration',
     openIllustrationEditor: 'lib/ChatScreens/Chat.svelte#openIllustrationEditor',
@@ -493,6 +494,22 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             const char = deps.getDatabase().characters?.[charIndex]
             if (!char || idx < 0) return
             await deps.illustrations(session).regenerate(charIndex, char.chatPage, idx, illustrationId)
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.redraftIllustration,
+        touchesDatabase: true,
+        run: async ({ session, args }) => {
+            if (!deps.illustrations) return
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const illustrationId = typeof a.illustrationId === 'string' ? a.illustrationId : ''
+            if (!illustrationId) return
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || idx < 0) return
+            await deps.illustrations(session).redraft(charIndex, char.chatPage, idx, illustrationId)
         },
     })
 

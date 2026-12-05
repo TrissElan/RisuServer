@@ -177,35 +177,26 @@ export async function buildNovelAiIllustrationBody(input: BuildNovelAiBodyInput)
         char_caption: medium ? '' : c.uc,
         centers: [normalizeCenter(c.center, isV5)],
     }))
+    const characterPrompts = rawChars.map((c, idx) => (
+        medium
+            ? { prompt: charPromptEntries[idx].char_caption, center: charPromptEntries[idx].centers[0] }
+            : { prompt: charPromptEntries[idx].char_caption, uc: charNegativeEntries[idx].char_caption, center: charPromptEntries[idx].centers[0] }
+    ))
 
+    // 카본 플러그인 V5/V4.5 요청 파라미터 스펙과 동일하게 구성한다.
     const parameters: Record<string, unknown> = {
         params_version: isV5 ? 4 : 3,
         width,
         height,
-        scale,
+        seed: input.seed,
+        n_samples: 1,
         sampler,
         steps,
-        n_samples: 1,
-        ucPreset: 3,
-        qualityToggle: false,
-        autoSmea: false,
-        dynamic_thresholding: false,
-        controlnet_strength: 1,
-        legacy: false,
-        legacy_v3_extend: false,
-        legacy_uc: false,
-        add_original_image: true,
+        scale,
         cfg_rescale: cfgRescale,
         noise_schedule: 'karras',
-        normalize_reference_strength_multiple: true,
-        uncond_scale: 1,
-        prefer_brownian: true,
-        deliberate_euler_ancestral_bug: false,
-        skip_cfg_above_sigma: null,
-        seed: input.seed,
-        extra_noise_seed: input.seed,
-        negative_prompt: finalBaseNeg,
         use_coords: useCoords,
+        characterPrompts,
         v4_prompt: {
             caption: {
                 base_caption: finalBasePos,
@@ -214,13 +205,18 @@ export async function buildNovelAiIllustrationBody(input: BuildNovelAiBodyInput)
             use_coords: useCoords,
             use_order: true,
         },
-        v4_negative_prompt: {
+        prefer_brownian: sampler === 'k_euler_ancestral',
+        deliberate_euler_ancestral_bug: false,
+        skip_cfg_above_sigma: null,
+    }
+    if (!medium) {
+        parameters.negative_prompt = finalBaseNeg
+        parameters.v4_negative_prompt = {
             caption: {
                 base_caption: finalBaseNeg,
                 char_captions: charNegativeEntries,
             },
-            legacy_uc: false,
-        },
+        }
     }
 
     let appliedReferences = 0

@@ -62,6 +62,53 @@ function trimSection(value: string | undefined, maxLen: number): string {
     return s.length > maxLen ? `${s.slice(0, maxLen).trimEnd()}...` : s
 }
 
+// 캐릭터 카드가 매우 길 때 외형·신체·복장·기본 정보 섹션이 잘리지 않도록 우선 보존한다.
+function selectCharacterProfile(value: string | undefined, maxLen: number): string {
+    const s = String(value ?? '').trim()
+    if (!s || s.length <= maxLen) return s
+
+    const headingRe = /^(#{1,4}\s+.+)$/gm
+    const matches = [...s.matchAll(headingRe)]
+    if (matches.length < 2) {
+        return trimSection(s, maxLen)
+    }
+
+    const blocks: { heading: string, body: string, priority: boolean }[] = []
+    if (matches[0].index! > 0) {
+        blocks.push({ heading: '', body: s.slice(0, matches[0].index!).trim(), priority: true })
+    }
+    const priorityRe = /basic|appearance|visual|physical|body|outfit|cloth|costume|sexual|외모|외형|신체|복장|의상|기본/i
+    for (let i = 0; i < matches.length; i++) {
+        const start = matches[i].index!
+        const end = i + 1 < matches.length ? matches[i + 1].index! : s.length
+        const heading = matches[i][1]
+        const body = s.slice(start, end).trim()
+        blocks.push({ heading, body, priority: priorityRe.test(heading) })
+    }
+
+    const ordered = [
+        ...blocks.filter((b) => b.priority),
+        ...blocks.filter((b) => !b.priority),
+    ]
+    const out: string[] = []
+    let used = 0
+    for (const block of ordered) {
+        if (!block.body) continue
+        const sep = out.length > 0 ? 2 : 0
+        if (used + sep + block.body.length <= maxLen) {
+            out.push(block.body)
+            used += sep + block.body.length
+        } else {
+            const remain = maxLen - used - sep
+            if (remain > 200) {
+                out.push(`${block.body.slice(0, remain).trimEnd()}...`)
+            }
+            break
+        }
+    }
+    return out.join('\n\n')
+}
+
 // 별도 Text AI 모델에 보낼 메시지 목록을 만든다.
 export function buildIllustrationDirectorMessages(input: BuildDirectorPromptInput): OpenAIChat[] {
     const paragraphs = splitMessageParagraphs(input.messageText)
@@ -71,22 +118,22 @@ export function buildIllustrationDirectorMessages(input: BuildDirectorPromptInpu
 
     const sections: string[] = []
 
-    const charProfile = trimSection(input.characterProfile, 3500)
+    const charProfile = selectCharacterProfile(input.characterProfile, 16000)
     if (charProfile) {
         sections.push(`Character Profile (${input.characterName || 'Character'}):\n${charProfile}`)
     }
 
-    const personaCtx = trimSection(input.personaContext, 1500)
+    const personaCtx = trimSection(input.personaContext, 3000)
     if (personaCtx) {
         sections.push(`User Persona (${input.userName || 'User'}):\n${personaCtx}`)
     }
 
-    const loreCtx = trimSection(input.lorebookContext, 5000)
+    const loreCtx = trimSection(input.lorebookContext, 8000)
     if (loreCtx) {
         sections.push(`Active World Info / Lorebook:\n${loreCtx}`)
     }
 
-    const memCtx = trimSection(input.memoryContext, 2500)
+    const memCtx = trimSection(input.memoryContext, 4000)
     if (memCtx) {
         sections.push(`Story Memory Summaries:\n${memCtx}`)
     }
@@ -462,6 +509,21 @@ export function applyTagReplaceRules(text: string, rules: readonly TagReplaceRul
     return output.join(', ')
 }
 
+// 개별 인물 슬롯 안의 중복 인원수 태그(1girl/1boy/1other)를 NovelAI V5 규격(girl/boy/other)으로 정리한다.
+export function normalizeCharacterSlotPrompt(prompt: string): string {
+    return prompt
+        .split(',')
+        .map((part) => {
+            const trimmed = part.trim()
+            if (!trimmed) return ''
+            const m = trimmed.match(/^([+-]?\d+(?:\.\d+)?::\s*)?(1)(girl|boy|other)(\s*::)?$/i)
+            if (!m) return trimmed
+            return `${m[1] ?? ''}${m[3].toLowerCase()}${m[4] ?? ''}`
+        })
+        .filter(Boolean)
+        .join(', ')
+}
+
 export function composeIllustrationPrompts(
     prompt: MessageIllustrationPrompt,
     stylePreset: IllustrationStylePreset | undefined,
@@ -482,7 +544,7 @@ export function composeIllustrationPrompts(
     const globalUc = applyTagReplaceRules(composedUc, rules)
     const characters = (prompt.characters ?? []).map((c) => ({
         ...c,
-        prompt: applyTagReplaceRules(c.prompt, rules),
+        prompt: applyTagReplaceRules(normalizeCharacterSlotPrompt(c.prompt), rules),
         uc: applyTagReplaceRules(c.uc, rules),
     }))
     return { basePrompt, globalUc, characters }

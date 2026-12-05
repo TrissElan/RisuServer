@@ -72,6 +72,12 @@ export interface IllustrationService {
         overridePrompt?: MessageIllustrationPrompt,
         afterParagraph?: number,
     ): Promise<void>
+    redraft(
+        charIndex: number,
+        chatPage: number,
+        messageIndex: number,
+        illustrationId: string,
+    ): Promise<void>
     selectVariant(
         charIndex: number,
         chatPage: number,
@@ -307,6 +313,63 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
         }
     }
 
+    const collectDirectorContext = async (
+        target: { db: Database, char: character | groupChat, chat: Chat, msg: { data: string } },
+        messageIndex: number,
+        settings: ReturnType<typeof normalizeIllustrationSettings>,
+        targetParagraph: number | undefined,
+        maxCount: number,
+    ) => {
+        const cleanText = extractThoughtsFromMessage(target.msg.data).stripped.trim()
+        const recentContext: { role: 'user' | 'char', text: string }[] = []
+        const startIdx = Math.max(0, messageIndex - 8)
+        for (let i = startIdx; i < messageIndex; i++) {
+            const prev = target.chat.message[i]
+            if (!prev) continue
+            const stripped = extractThoughtsFromMessage(prev.data).stripped.trim()
+            if (stripped) {
+                recentContext.push({ role: prev.role, text: stripped })
+            }
+        }
+        const paragraphs = splitMessageParagraphs(cleanText)
+        const clampedTarget = typeof targetParagraph === 'number'
+            && Number.isInteger(targetParagraph)
+            && targetParagraph >= 1
+            ? (paragraphs.length > 0 ? Math.min(paragraphs.length, targetParagraph) : targetParagraph)
+            : undefined
+        const characterProfile = buildCharacterProfile(target.db, target.char)
+        const personaContext = deps.getPersonaPrompt ? deps.getPersonaPrompt().trim() : ''
+        const memoryContext = buildMemoryContext(target.chat)
+        const visualMemory = settings.chunkMemoryEnabled ? target.chat.illustrationChunks : undefined
+        const previousIllustrations = collectPreviousIllustrations(target.chat, messageIndex)
+        let lorebookContext = ''
+        if (deps.loadActiveLorebook) {
+            try {
+                const actives = await deps.loadActiveLorebook()
+                lorebookContext = actives.map((s) => s.trim()).filter(Boolean).join('\n\n')
+            } catch (error) {
+                deps.logger.warn('[삽화 로어북 조회 건너뜀]', error)
+            }
+        }
+        const directorMessages = buildIllustrationDirectorMessages({
+            instruction: settings.promptInstruction,
+            messageText: cleanText,
+            recentContext,
+            characterName: target.char.name,
+            userName: target.db.username,
+            characterProfile,
+            lorebookContext,
+            personaContext,
+            memoryContext,
+            visualMemory,
+            previousIllustrations,
+            targetParagraph: clampedTarget,
+            maxCount,
+            sizeMode: settings.sizeMode,
+        })
+        return { cleanText, paragraphs, targetParagraph: clampedTarget, directorMessages }
+    }
+
     const service: IllustrationService = {
         async generateForMessage(charIndex, chatPage, messageIndex, options = {}) {
             const auto = options.auto === true
@@ -317,62 +380,14 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             if (!resolved) return
             const { settings, promptModel, imageModel, apiKey } = resolved
 
-            const cleanText = extractThoughtsFromMessage(target.msg.data).stripped.trim()
-            if (!cleanText) {
+            const preMax = options.targetParagraph !== undefined ? 1 : (auto ? settings.maxPerMessage : 1)
+            const ctxData = await collectDirectorContext(target, messageIndex, settings, options.targetParagraph, preMax)
+            if (!ctxData.cleanText) {
                 if (!auto) deps.alertError?.('삽화를 생성할 메시지 내용이 비어 있습니다.')
                 return
             }
-
-            const recentContext: { role: 'user' | 'char', text: string }[] = []
-            const startIdx = Math.max(0, messageIndex - 8)
-            for (let i = startIdx; i < messageIndex; i++) {
-                const prev = target.chat.message[i]
-                if (!prev) continue
-                const stripped = extractThoughtsFromMessage(prev.data).stripped.trim()
-                if (stripped) {
-                    recentContext.push({ role: prev.role, text: stripped })
-                }
-            }
-
-            const paragraphs = splitMessageParagraphs(cleanText)
-            const targetParagraph = typeof options.targetParagraph === 'number'
-                && Number.isInteger(options.targetParagraph)
-                && options.targetParagraph >= 1
-                ? (paragraphs.length > 0 ? Math.min(paragraphs.length, options.targetParagraph) : options.targetParagraph)
-                : undefined
+            const { paragraphs, targetParagraph, directorMessages } = ctxData
             const maxCount = targetParagraph !== undefined ? 1 : (auto ? settings.maxPerMessage : 1)
-
-            const characterProfile = buildCharacterProfile(target.db, target.char)
-            const personaContext = deps.getPersonaPrompt ? deps.getPersonaPrompt().trim() : ''
-            const memoryContext = buildMemoryContext(target.chat)
-            const visualMemory = settings.chunkMemoryEnabled ? target.chat.illustrationChunks : undefined
-            const previousIllustrations = collectPreviousIllustrations(target.chat, messageIndex)
-            let lorebookContext = ''
-            if (deps.loadActiveLorebook) {
-                try {
-                    const actives = await deps.loadActiveLorebook()
-                    lorebookContext = actives.map((s) => s.trim()).filter(Boolean).join('\n\n')
-                } catch (error) {
-                    deps.logger.warn('[삽화 로어북 조회 건너뜀]', error)
-                }
-            }
-
-            const directorMessages = buildIllustrationDirectorMessages({
-                instruction: settings.promptInstruction,
-                messageText: cleanText,
-                recentContext,
-                characterName: target.char.name,
-                userName: target.db.username,
-                characterProfile,
-                lorebookContext,
-                personaContext,
-                memoryContext,
-                visualMemory,
-                previousIllustrations,
-                targetParagraph,
-                maxCount,
-                sizeMode: settings.sizeMode,
-            })
 
             // 먼저 생성 중 플레이스홀더 1개를 띄워 사용자가 진행 상태를 바로 보게 한다.
             const placeholderId = deps.ids.uuid()
@@ -512,6 +527,55 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 item.status = 'error'
                 item.error = msg
                 deps.logger.error('[삽화 재생성 실패]', error)
+                deps.alertError?.(msg)
+            }
+            deps.notifyDatabaseChanged()
+            deps.markDatabaseChanged()
+        },
+
+        async redraft(charIndex, chatPage, messageIndex, illustrationId) {
+            const target = getMessageTarget(charIndex, chatPage, messageIndex)
+            if (!target) return
+            const item = target.msg.illustrations?.find((x) => x.id === illustrationId)
+            if (!item) return
+
+            const resolved = resolveModels(target.db, false)
+            if (!resolved) return
+            const { settings, promptModel, imageModel, apiKey } = resolved
+
+            const hasMultiple = (target.msg.illustrations?.length ?? 0) > 1
+            const focusParagraph = hasMultiple ? item.afterParagraph : undefined
+            const ctxData = await collectDirectorContext(target, messageIndex, settings, focusParagraph, 1)
+            if (!ctxData.cleanText) {
+                deps.alertError?.('삽화를 생성할 메시지 내용이 비어 있습니다.')
+                return
+            }
+
+            item.status = 'generating'
+            item.error = undefined
+            deps.notifyDatabaseChanged()
+
+            let rawDirector = ''
+            try {
+                rawDirector = await deps.requestTextWithModel(promptModel, ctxData.directorMessages)
+                const output = parseIllustrationDirectorOutput(rawDirector, 1, ctxData.paragraphs.length)
+                if (settings.chunkMemoryEnabled && Object.keys(output.memoryUpdates).length > 0) {
+                    target.chat.illustrationChunks = {
+                        ...(target.chat.illustrationChunks ?? {}),
+                        ...output.memoryUpdates,
+                    }
+                }
+                const spec = output.specs[0]
+                item.afterParagraph = focusParagraph ?? spec.afterParagraph ?? item.afterParagraph
+                item.prompt = { ...spec.prompt, stylePresetId: settings.activeStylePresetId }
+                deps.notifyDatabaseChanged()
+
+                await runNovelAiForItem(target, item, imageModel, apiKey, undefined, { appendVariant: true })
+            } catch (error) {
+                const msg = error instanceof Error ? error.message : String(error)
+                item.status = 'error'
+                item.error = msg
+                deps.logger.error('[삽화 설명 재작성 실패]', error, rawDirector ? `원본일부=${rawDirector.slice(0, 240)}` : '')
                 deps.alertError?.(msg)
             }
             deps.notifyDatabaseChanged()
