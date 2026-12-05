@@ -139,4 +139,67 @@ describe('삽화 생성 서비스', () => {
         expect(blobs.has(firstAssetId)).toBe(false)
         expect(blobs.has(secondAssetId)).toBe(false)
     })
+
+    it('그림 설명 실패로 프롬프트가 비어 있는 카드에서 다시 시도하면 빈 프롬프트로 NovelAI를 부르지 않고 그림 설명부터 다시 실행한다', async () => {
+        const db = makeDb()
+        const blobs = new Map<string, Uint8Array>()
+        const zipBytes = fflate.zipSync({ '0.png': new Uint8Array([1, 2, 3, 4]) })
+        let seq = 0
+        let directorCalls = 0
+        const novelAiCalls: string[] = []
+
+        const service = createIllustrationService({
+            getDb: () => db,
+            blobStore: {
+                get: async (k) => blobs.get(k) ?? null,
+                set: async (k, v) => { blobs.set(k, v) },
+                remove: async (k) => { blobs.delete(k) },
+            },
+            http: {
+                globalFetch: async (_url, init) => {
+                    const body = init?.body as Record<string, unknown>
+                    novelAiCalls.push(String(body?.input ?? ''))
+                    return { ok: true, status: 200, data: zipBytes, headers: {} }
+                },
+            },
+            image: { encodeWebp: async () => new Uint8Array([9, 8, 7]) },
+            clock: { now: () => 1700000000000 },
+            ids: { uuid: () => `id-${++seq}` },
+            random: { random: () => 0.25 },
+            logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+            requestTextWithModel: async () => {
+                directorCalls++
+                if (directorCalls === 1) {
+                    return 'not valid json at all'
+                }
+                return JSON.stringify({
+                    illustrations: [{
+                        afterParagraph: 2,
+                        orientation: 'portrait',
+                        basePrompt: '1girl, library, smiling',
+                        globalUc: '0.6::nsfw::',
+                        characters: [{ name: 'Alice', prompt: 'silver hair', uc: '', center: { x: 0.5, y: 0.5 } }],
+                    }],
+                })
+            },
+            notifyDatabaseChanged: () => {},
+            markDatabaseChanged: () => {},
+        })
+
+        // 1차 시도: 그림 설명 파싱 실패 -> 오류 카드만 남고 NovelAI는 호출되지 않는다.
+        await service.generateForMessage(0, 0, 1, { auto: false })
+        const msg = db.characters[0].chats[0].message[1]
+        expect(msg.illustrations).toHaveLength(1)
+        expect(msg.illustrations![0].status).toBe('error')
+        expect(msg.illustrations![0].prompt.basePrompt).toBe('')
+        expect(novelAiCalls).toHaveLength(0)
+
+        // 실패 카드에서 '다시 시도(regenerate)' -> 그림 설명부터 재실행해 정상 프롬프트로 생성된다.
+        await service.regenerate(0, 0, 1, msg.illustrations![0].id)
+        expect(directorCalls).toBe(2)
+        expect(novelAiCalls).toHaveLength(1)
+        expect(novelAiCalls[0]).toContain('1girl, library, smiling')
+        expect(msg.illustrations).toHaveLength(1)
+        expect(msg.illustrations![0].status).toBe('done')
+    })
 })

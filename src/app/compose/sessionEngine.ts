@@ -606,7 +606,7 @@ export function createSessionEngine(server: ServerContext, engines: ServerEngine
         const res = await req({
             formated: messages,
             bias: {},
-            maxTokens: target.maxResponse && target.maxResponse > 0 ? target.maxResponse : 1500,
+            maxTokens: target.maxResponse && target.maxResponse > 0 ? target.maxResponse : 4096,
             useStreaming: false,
             noMultiGen: true,
         }, 'model')

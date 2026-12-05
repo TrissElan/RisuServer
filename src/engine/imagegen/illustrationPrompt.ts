@@ -8,6 +8,7 @@ import type {
     MessageIllustrationPrompt,
 } from '../../domain/illustration'
 import type { OpenAIChat } from '../../domain/chat'
+import { extractThoughtsFromMessage } from '../../domain/thoughts'
 import type { RandomSource } from '../../ports/random'
 import { randomInt } from './randomInt'
 
@@ -163,24 +164,102 @@ function normalizeOrientation(raw: unknown): IllustrationOrientation {
     return 'square'
 }
 
+function isIllustrationPayload(value: unknown): value is Record<string, unknown> {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+    const rec = value as Record<string, unknown>
+    return Array.isArray(rec.illustrations)
+        || typeof rec.basePrompt === 'string'
+        || typeof rec.base_prompt === 'string'
+}
+
+function stripReasoningBlocks(raw: string): string {
+    let cleaned = extractThoughtsFromMessage(raw).stripped
+    cleaned = cleaned
+        .replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+        .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+        .trim()
+    return cleaned
+}
+
+// 문자열 리터럴("...")과 이스케이프(\")를 존중하면서 균형 잡힌 {...} 구간들을 찾는다.
+function findBalancedJsonObjects(text: string): string[] {
+    const results: string[] = []
+    const stack: number[] = []
+    let inString = false
+    let escaped = false
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i]
+        if (inString) {
+            if (escaped) {
+                escaped = false
+            } else if (ch === '\\') {
+                escaped = true
+            } else if (ch === '"') {
+                inString = false
+            }
+            continue
+        }
+        if (ch === '"') {
+            inString = true
+        } else if (ch === '{') {
+            stack.push(i)
+        } else if (ch === '}' && stack.length > 0) {
+            const start = stack.pop()!
+            results.push(text.slice(start, i + 1))
+        }
+    }
+    return results
+}
+
+function tryParseJsonObject(candidate: string): Record<string, unknown> | null {
+    try {
+        const parsed = JSON.parse(candidate)
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed as Record<string, unknown>
+            : null
+    } catch {
+        return null
+    }
+}
+
 function extractJsonObject(raw: string): unknown {
-    const trimmed = String(raw ?? '').trim()
-    if (!trimmed) {
+    const cleaned = stripReasoningBlocks(String(raw ?? ''))
+    if (!cleaned) {
         throw new Error('그림 설명 AI 응답이 비어 있습니다.')
     }
-    // ```json ... ``` 코드 펜스 제거
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
-    const candidate = fenced ? fenced[1].trim() : trimmed
-    try {
-        return JSON.parse(candidate)
-    } catch {
-        const start = candidate.indexOf('{')
-        const end = candidate.lastIndexOf('}')
-        if (start >= 0 && end > start) {
-            return JSON.parse(candidate.slice(start, end + 1))
-        }
-        throw new Error('그림 설명 AI 응답에서 JSON을 해석하지 못했습니다.')
+
+    const direct = tryParseJsonObject(cleaned)
+    if (direct && isIllustrationPayload(direct)) {
+        return direct
     }
+
+    // 여러 코드 펜스가 있을 수 있으므로 뒤쪽 블록부터 우선 파싱한다.
+    const fencedBlocks: string[] = []
+    for (const match of cleaned.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+        const inner = (match[1] ?? '').trim()
+        if (inner) fencedBlocks.push(inner)
+    }
+    let fallbackObj: Record<string, unknown> | null = direct
+    for (let i = fencedBlocks.length - 1; i >= 0; i--) {
+        const parsed = tryParseJsonObject(fencedBlocks[i])
+        if (!parsed) continue
+        if (isIllustrationPayload(parsed)) return parsed
+        if (!fallbackObj) fallbackObj = parsed
+    }
+
+    // 펜스 밖이나 산문 섞인 응답에서 균형 잡힌 {...} 객체를 뒤에서부터 찾는다.
+    const candidates = findBalancedJsonObjects(cleaned)
+    for (let i = candidates.length - 1; i >= 0; i--) {
+        const parsed = tryParseJsonObject(candidates[i])
+        if (!parsed) continue
+        if (isIllustrationPayload(parsed)) return parsed
+        if (!fallbackObj) fallbackObj = parsed
+    }
+
+    if (fallbackObj) {
+        return fallbackObj
+    }
+    throw new Error('그림 설명 AI 응답에서 유효한 JSON을 해석하지 못했습니다.')
 }
 
 export function parseIllustrationDirectorOutput(

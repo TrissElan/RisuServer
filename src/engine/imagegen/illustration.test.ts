@@ -61,6 +61,27 @@ describe('삽화 그림 설명 파싱 및 문단 분리', () => {
         expect(specs[1].afterParagraph).toBe(3)
     })
 
+    it('추론(<Thoughts>/<think>) 블록이나 본문 앞쪽 예시 중괄호가 섞여 있어도 실제 JSON만 추출한다', () => {
+        const withThoughts = `<Thoughts>
+The schema is { "illustrations": [ { "characters": [...] } ] }.
+Let's carefully describe the scene.
+</Thoughts>
+Here is the output:
+\`\`\`json
+{"illustrations":[{"afterParagraph":2,"orientation":"portrait","basePrompt":"1girl, 1boy, alleyway, wall","globalUc":"","characters":[{"name":"Sae-a","prompt":"twintails, blushing","uc":"","center":{"x":0.4,"y":0.5}}]}]}
+\`\`\``
+        const specs1 = parseIllustrationDirectorResponse(withThoughts, 2, 5)
+        expect(specs1).toHaveLength(1)
+        expect(specs1[0].prompt.basePrompt).toBe('1girl, 1boy, alleyway, wall')
+        expect(specs1[0].prompt.characters[0].name).toBe('Sae-a')
+
+        const withProseBraces = `Format note: {"illustrations": [{"characters": [...]}]}
+Actual result: {"illustrations":[{"afterParagraph":1,"orientation":"landscape","basePrompt":"1girl, sunset, rooftop","globalUc":"0.6::nsfw::","characters":[]}]}`
+        const specs2 = parseIllustrationDirectorResponse(withProseBraces, 1, 3)
+        expect(specs2).toHaveLength(1)
+        expect(specs2[0].prompt.basePrompt).toBe('1girl, sunset, rooftop')
+    })
+
     it('그림체 프리셋의 {prompt} 치환과 태그 보정 규칙을 적용한다', () => {
         expect(applyStyleTemplate('masterpiece, {prompt}, no text', '1girl, smile')).toBe('masterpiece, 1girl, smile, no text')
         expect(applyStyleTemplate('masterpiece, 1.2::{prompt}::, no text', '')).toBe('masterpiece, no text')

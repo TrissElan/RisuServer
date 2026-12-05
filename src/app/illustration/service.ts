@@ -211,6 +211,9 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
         return { db, char, chat, msg }
     }
 
+    const hasScenePrompt = (prompt: MessageIllustrationPrompt): boolean =>
+        prompt.basePrompt.trim().length > 0 || (prompt.characters ?? []).some((c) => c.prompt.trim().length > 0)
+
     const runNovelAiForItem = async (
         target: { db: Database, msg: { illustrations?: MessageIllustration[] } },
         item: MessageIllustration,
@@ -221,6 +224,9 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
     ): Promise<void> => {
         const settings = normalizeIllustrationSettings(target.db.illustrationSettings)
         const prompt = overridePrompt ?? item.prompt
+        if (!hasScenePrompt(prompt)) {
+            throw new Error('장면 설명(프롬프트)이 비어 있어 이미지를 생성할 수 없습니다.')
+        }
         const stylePresetId = prompt.stylePresetId !== undefined ? prompt.stylePresetId : settings.activeStylePresetId
         const stylePreset = settings.stylePresets.find((p) => p.id === stylePresetId)
         const composed = composeIllustrationPrompts(
@@ -301,7 +307,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
         }
     }
 
-    return {
+    const service: IllustrationService = {
         async generateForMessage(charIndex, chatPage, messageIndex, options = {}) {
             const auto = options.auto === true
             const target = getMessageTarget(charIndex, chatPage, messageIndex)
@@ -391,8 +397,9 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             deps.notifyDatabaseChanged()
 
             let output
+            let rawDirector = ''
             try {
-                const rawDirector = await deps.requestTextWithModel(promptModel, directorMessages)
+                rawDirector = await deps.requestTextWithModel(promptModel, directorMessages)
                 output = parseIllustrationDirectorOutput(rawDirector, maxCount, paragraphs.length)
             } catch (error) {
                 const msg = error instanceof Error ? error.message : String(error)
@@ -400,7 +407,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 placeholder.error = msg
                 deps.notifyDatabaseChanged()
                 deps.markDatabaseChanged()
-                deps.logger.error('[삽화 그림 설명 생성 실패]', error)
+                deps.logger.error('[삽화 그림 설명 생성 실패]', error, rawDirector ? `원본일부=${rawDirector.slice(0, 240)}` : '')
                 if (!auto) deps.alertError?.(`그림 설명 생성 실패: ${msg}`)
                 return
             }
@@ -461,8 +468,21 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
         async regenerate(charIndex, chatPage, messageIndex, illustrationId, overridePrompt, afterParagraph) {
             const target = getMessageTarget(charIndex, chatPage, messageIndex)
             if (!target) return
-            const item = target.msg.illustrations?.find((x) => x.id === illustrationId)
-            if (!item) return
+            const itemIdx = target.msg.illustrations?.findIndex((x) => x.id === illustrationId) ?? -1
+            if (itemIdx < 0 || !target.msg.illustrations) return
+            const item = target.msg.illustrations[itemIdx]
+
+            // 그림 설명 단계에서 실패해 장면 프롬프트가 비어 있는 카드에서 '다시 시도'를 누르면
+            // 빈 프롬프트로 NovelAI를 부르지 않고 그림 설명 AI 단계부터 다시 실행한다.
+            if (!overridePrompt && !hasScenePrompt(item.prompt)) {
+                target.msg.illustrations.splice(itemIdx, 1)
+                if (target.msg.illustrations.length === 0) {
+                    delete target.msg.illustrations
+                }
+                deps.notifyDatabaseChanged()
+                await service.generateForMessage(charIndex, chatPage, messageIndex, { auto: false })
+                return
+            }
 
             const imageModel = resolveUnifiedSlotModel(target.db, 'image')
             if (!imageModel) {
@@ -538,4 +558,5 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             deps.markDatabaseChanged()
         },
     }
+    return service
 }
