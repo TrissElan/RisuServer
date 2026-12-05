@@ -19,12 +19,19 @@ function makeDb(): Database {
         characters: [{
             type: 'character',
             name: 'Alice',
+            desc: 'Silver long hair, crimson eyes, wearing a navy blazer.',
+            personality: 'Cheerful and curious.',
+            scenario: 'After school in the library.',
             chaId: 'c1',
             chatPage: 0,
             chats: [{
+                id: 'chat-1',
                 name: 'Chat 1',
                 note: '',
                 localLore: [],
+                hypaV3Data: {
+                    summaries: [{ text: 'Alice and User met in the library earlier.', chatMemos: [], isImportant: true }],
+                },
                 message: [
                     { role: 'user', data: '안녕!' },
                     { role: 'char', data: '첫째 문단입니다.\n\n둘째 문단에서 앨리스가 웃었다.' },
@@ -43,6 +50,7 @@ describe('삽화 생성 서비스', () => {
         const notifyDatabaseChanged = vi.fn()
         const markDatabaseChanged = vi.fn()
 
+        let capturedDirectorPrompt = ''
         const service = createIllustrationService({
             getDb: () => db,
             blobStore: {
@@ -60,20 +68,36 @@ describe('삽화 생성 서비스', () => {
             ids: { uuid: () => `id-${++seq}` },
             random: { random: () => 0.25 },
             logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
-            requestTextWithModel: async () => JSON.stringify({
-                illustrations: [{
-                    afterParagraph: 2,
-                    orientation: 'portrait',
-                    basePrompt: '1girl, smiling',
-                    globalUc: 'lowres',
-                    characters: [{ name: 'Alice', prompt: 'blonde hair', uc: '', center: { x: 0.5, y: 0.5 } }],
-                }],
-            }),
+            loadActiveLorebook: async () => ['Royal Academy Library has towering bookshelves.'],
+            getPersonaPrompt: () => 'Black hair student with glasses.',
+            requestTextWithModel: async (_model, messages) => {
+                capturedDirectorPrompt = messages.map((m) => m.content).join('\n')
+                return JSON.stringify({
+                    illustrations: [{
+                        afterParagraph: 2,
+                        orientation: 'portrait',
+                        basePrompt: '1girl, smiling',
+                        globalUc: '0.6::nsfw::',
+                        characters: [{ name: 'Alice', prompt: 'silver hair, crimson eyes', uc: '', center: { x: 0.5, y: 0.5 } }],
+                    }],
+                    memoryUpdates: { Alice: 'silver long hair, crimson eyes, navy blazer' },
+                })
+            },
             notifyDatabaseChanged,
             markDatabaseChanged,
         })
 
         await service.generateForMessage(0, 0, 1, { auto: false })
+
+        // 캐릭터 프로필·로어북·페르소나·장기기억이 모두 그림 설명 AI에 전달된다.
+        expect(capturedDirectorPrompt).toContain('Silver long hair, crimson eyes')
+        expect(capturedDirectorPrompt).toContain('Royal Academy Library')
+        expect(capturedDirectorPrompt).toContain('Black hair student with glasses.')
+        expect(capturedDirectorPrompt).toContain('Alice and User met in the library earlier.')
+        // 외형 기억 메모가 채팅방에 누적된다.
+        expect(db.characters[0].chats[0].illustrationChunks).toEqual({
+            Alice: 'silver long hair, crimson eyes, navy blazer',
+        })
 
         const msg = db.characters[0].chats[0].message[1]
         expect(msg.illustrations).toHaveLength(1)
@@ -83,21 +107,36 @@ describe('삽화 생성 서비스', () => {
         expect(ill.width).toBe(832)
         expect(ill.height).toBe(1216)
         expect(ill.assetId).toMatch(/^assets\/ill_.*\.webp$/)
+        expect(ill.variants).toHaveLength(1)
+        expect(ill.selectedVariant).toBe(0)
+        expect(ill.finalBasePrompt).toContain('masterpiece')
+        expect(ill.finalBasePrompt).toContain('1girl, smiling')
         expect(blobs.has(ill.assetId)).toBe(true)
         expect(markDatabaseChanged).toHaveBeenCalled()
 
-        const oldAssetId = ill.assetId
+        // 재생성 시 이전 그림은 후보 이력(variants)으로 보관된다.
+        const firstAssetId = ill.assetId
         await service.regenerate(0, 0, 1, ill.id, { ...ill.prompt, orientation: 'landscape' }, 1)
         expect(ill.width).toBe(1216)
         expect(ill.height).toBe(832)
         expect(ill.afterParagraph).toBe(1)
-        expect(ill.assetId).not.toBe(oldAssetId)
-        expect(blobs.has(oldAssetId)).toBe(false)
+        expect(ill.assetId).not.toBe(firstAssetId)
+        expect(ill.variants).toHaveLength(2)
+        expect(ill.selectedVariant).toBe(1)
+        expect(blobs.has(firstAssetId)).toBe(true)
         expect(blobs.has(ill.assetId)).toBe(true)
 
-        const latestAssetId = ill.assetId
+        // 후보 전환(이전 후보)으로 첫 그림으로 되돌릴 수 있다.
+        const secondAssetId = ill.assetId
+        service.selectVariant(0, 0, 1, ill.id, -1)
+        expect(ill.selectedVariant).toBe(0)
+        expect(ill.assetId).toBe(firstAssetId)
+        expect(ill.width).toBe(832)
+
+        // 삽화 삭제 시 모든 후보 에셋이 함께 정리된다.
         await service.deleteIllustration(0, 0, 1, ill.id)
         expect(msg.illustrations).toBeUndefined()
-        expect(blobs.has(latestAssetId)).toBe(false)
+        expect(blobs.has(firstAssetId)).toBe(false)
+        expect(blobs.has(secondAssetId)).toBe(false)
     })
 })

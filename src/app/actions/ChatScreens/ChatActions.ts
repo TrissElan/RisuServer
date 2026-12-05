@@ -1,7 +1,7 @@
 // 원본: reference/src/lib/ChatScreens/Chat.svelte
 // 메시지 하나의 동작: 지우기, 고치기, 번역, 북마크, 갈라내기, 끄기, 읽어 주기, 트리거, 생성 정보.
 import type { MessageGenerationInfo } from '../../../domain/chat'
-import type { IllustrationOrientation } from '../../../domain/illustration'
+import type { IllustrationOrientation, MessageIllustrationCharacter } from '../../../domain/illustration'
 import { extractThoughtsFromMessage } from '../../../domain/thoughts'
 import { ActionInputError } from '../../session/actions'
 import type { ActionRegistry, ActionValue } from '../../session/actions'
@@ -28,6 +28,14 @@ export function chatDraftState(local: LocalStateAccess, idx: number) {
     }
 }
 
+export interface IllustrationEditCharacterDraft {
+    name: string
+    prompt: string
+    uc: string
+    x: string
+    y: string
+}
+
 export interface IllustrationEditDraft {
     idx: number
     illustrationId: string
@@ -36,6 +44,10 @@ export interface IllustrationEditDraft {
     orientation: IllustrationOrientation
     afterParagraph: string
     stylePresetId: string
+    characters: IllustrationEditCharacterDraft[]
+    finalBasePrompt?: string
+    finalGlobalUc?: string
+    finalCharacters?: { name?: string, prompt: string, uc: string, center?: { x: number, y: number } }[]
 }
 
 export function chatIllustrationEditorState(local: LocalStateAccess) {
@@ -71,10 +83,15 @@ export const CHAT_ACTION = {
     copyMessage: 'lib/ChatScreens/Chat.svelte#copyMessage',
     generateIllustration: 'lib/ChatScreens/Chat.svelte#generateIllustration',
     regenerateIllustration: 'lib/ChatScreens/Chat.svelte#regenerateIllustration',
+    selectIllustrationVariant: 'lib/ChatScreens/Chat.svelte#selectIllustrationVariant',
     deleteIllustration: 'lib/ChatScreens/Chat.svelte#deleteIllustration',
     openIllustrationEditor: 'lib/ChatScreens/Chat.svelte#openIllustrationEditor',
     setIllustrationDraftField: 'lib/ChatScreens/Chat.svelte#setIllustrationDraftField',
+    addIllustrationDraftCharacter: 'lib/ChatScreens/Chat.svelte#addIllustrationDraftCharacter',
+    removeIllustrationDraftCharacter: 'lib/ChatScreens/Chat.svelte#removeIllustrationDraftCharacter',
+    setIllustrationDraftCharacterField: 'lib/ChatScreens/Chat.svelte#setIllustrationDraftCharacterField',
     saveIllustrationEdit: 'lib/ChatScreens/Chat.svelte#saveIllustrationEdit',
+    generateIllustrationAtDraftParagraph: 'lib/ChatScreens/Chat.svelte#generateIllustrationAtDraftParagraph',
     closeIllustrationEditor: 'lib/ChatScreens/Chat.svelte#closeIllustrationEditor',
 } as const
 
@@ -442,7 +459,7 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
         },
     })
 
-    // ---- 서버 내장 삽화 생성·재생성·편집·삭제 ----
+    // ---- 서버 내장 삽화 생성·재생성·후보 전환·편집·삭제 ----
     registry.register({
         name: CHAT_ACTION.generateIllustration,
         touchesDatabase: true,
@@ -450,10 +467,16 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             if (!deps.illustrations) return
             const a = argOf(args)
             const idx = parseIdx(a.idx ?? a)
+            const targetParagraph = typeof a.targetParagraph === 'number' && Number.isInteger(a.targetParagraph) && a.targetParagraph >= 1
+                ? a.targetParagraph
+                : undefined
             const charIndex = session.stores.selectedCharID.get()
             const char = deps.getDatabase().characters?.[charIndex]
             if (!char || idx < 0) return
-            await deps.illustrations(session).generateForMessage(charIndex, char.chatPage, idx, { auto: false })
+            await deps.illustrations(session).generateForMessage(charIndex, char.chatPage, idx, {
+                auto: false,
+                targetParagraph,
+            })
         },
     })
 
@@ -470,6 +493,23 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             const char = deps.getDatabase().characters?.[charIndex]
             if (!char || idx < 0) return
             await deps.illustrations(session).regenerate(charIndex, char.chatPage, idx, illustrationId)
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.selectIllustrationVariant,
+        touchesDatabase: true,
+        run: ({ session, args }) => {
+            if (!deps.illustrations) return
+            const a = argOf(args)
+            const idx = parseIdx(a.idx ?? a)
+            const illustrationId = typeof a.illustrationId === 'string' ? a.illustrationId : ''
+            if (!illustrationId) return
+            const delta = typeof a.delta === 'number' && Number.isInteger(a.delta) ? a.delta : 1
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || idx < 0) return
+            deps.illustrations(session).selectVariant(charIndex, char.chatPage, idx, illustrationId, delta)
         },
     })
 
@@ -507,6 +547,16 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
                 orientation: item.prompt.orientation,
                 afterParagraph: item.afterParagraph !== undefined ? String(item.afterParagraph) : '',
                 stylePresetId: item.prompt.stylePresetId ?? '',
+                characters: (item.prompt.characters ?? []).map((c) => ({
+                    name: c.name ?? '',
+                    prompt: c.prompt,
+                    uc: c.uc,
+                    x: c.center ? String(c.center.x) : '',
+                    y: c.center ? String(c.center.y) : '',
+                })),
+                finalBasePrompt: item.finalBasePrompt,
+                finalGlobalUc: item.finalGlobalUc,
+                finalCharacters: item.finalCharacters,
             })
         },
     })
@@ -531,6 +581,56 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
     })
 
     registry.register({
+        name: CHAT_ACTION.addIllustrationDraftCharacter,
+        touchesDatabase: false,
+        run: ({ session }) => {
+            const st = chatIllustrationEditorState(session.local)
+            const cur = st.draft.get()
+            if (!cur) return
+            st.draft.set({
+                ...cur,
+                characters: [
+                    ...cur.characters,
+                    { name: '', prompt: '', uc: '', x: '0.5', y: '0.5' },
+                ],
+            })
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.removeIllustrationDraftCharacter,
+        touchesDatabase: false,
+        run: ({ session, args }) => {
+            const a = argOf(args)
+            const charIdx = typeof a.charIdx === 'number' && Number.isInteger(a.charIdx) ? a.charIdx : -1
+            const st = chatIllustrationEditorState(session.local)
+            const cur = st.draft.get()
+            if (!cur || charIdx < 0 || charIdx >= cur.characters.length) return
+            st.draft.set({
+                ...cur,
+                characters: cur.characters.filter((_, i) => i !== charIdx),
+            })
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.setIllustrationDraftCharacterField,
+        touchesDatabase: false,
+        run: ({ session, args, input }) => {
+            const a = argOf(args)
+            const charIdx = typeof a.charIdx === 'number' && Number.isInteger(a.charIdx) ? a.charIdx : -1
+            const field = typeof a.field === 'string' ? a.field : ''
+            const st = chatIllustrationEditorState(session.local)
+            const cur = st.draft.get()
+            if (!cur || charIdx < 0 || charIdx >= cur.characters.length) return
+            if (field !== 'name' && field !== 'prompt' && field !== 'uc' && field !== 'x' && field !== 'y') return
+            const val = typeof input === 'string' ? input : String(input ?? '')
+            const nextChars = cur.characters.map((c, i) => (i === charIdx ? { ...c, [field]: val } : c))
+            st.draft.set({ ...cur, characters: nextChars })
+        },
+    })
+
+    registry.register({
         name: CHAT_ACTION.saveIllustrationEdit,
         touchesDatabase: true,
         run: async ({ session }) => {
@@ -547,6 +647,25 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
             }
             const parsedPara = Number(draft.afterParagraph.trim())
             const afterParagraph = Number.isInteger(parsedPara) && parsedPara >= 1 ? parsedPara : 0
+            const characters: MessageIllustrationCharacter[] = []
+            for (const c of draft.characters) {
+                const prompt = c.prompt.trim()
+                if (!prompt) continue
+                const xNum = c.x.trim() !== '' ? Number(c.x.trim()) : Number.NaN
+                const yNum = c.y.trim() !== '' ? Number(c.y.trim()) : Number.NaN
+                const center = Number.isFinite(xNum) && Number.isFinite(yNum)
+                    ? {
+                        x: Math.max(0.05, Math.min(0.95, xNum)),
+                        y: Math.max(0.05, Math.min(0.95, yNum)),
+                    }
+                    : undefined
+                characters.push({
+                    name: c.name.trim() || undefined,
+                    prompt,
+                    uc: c.uc.trim(),
+                    center,
+                })
+            }
             st.draft.set(null)
             await deps.illustrations(session).regenerate(
                 charIndex,
@@ -557,11 +676,35 @@ export function registerChatActions(registry: ActionRegistry, deps: ChatScreensA
                     ...existing.prompt,
                     basePrompt: draft.basePrompt.trim(),
                     globalUc: draft.globalUc.trim(),
+                    characters,
                     orientation: draft.orientation,
                     stylePresetId: draft.stylePresetId,
                 },
                 afterParagraph,
             )
+        },
+    })
+
+    registry.register({
+        name: CHAT_ACTION.generateIllustrationAtDraftParagraph,
+        touchesDatabase: true,
+        run: async ({ session }) => {
+            const st = chatIllustrationEditorState(session.local)
+            const draft = st.draft.get()
+            if (!draft || !deps.illustrations) return
+            const charIndex = session.stores.selectedCharID.get()
+            const char = deps.getDatabase().characters?.[charIndex]
+            if (!char || draft.idx < 0) {
+                st.draft.set(null)
+                return
+            }
+            const parsedPara = Number(draft.afterParagraph.trim())
+            const targetParagraph = Number.isInteger(parsedPara) && parsedPara >= 1 ? parsedPara : undefined
+            st.draft.set(null)
+            await deps.illustrations(session).generateForMessage(charIndex, char.chatPage, draft.idx, {
+                auto: false,
+                targetParagraph,
+            })
         },
     })
 

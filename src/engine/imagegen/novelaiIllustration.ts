@@ -140,6 +140,9 @@ export interface BuiltNovelAiRequest {
     effectiveModel: string
     seed: number
     appliedReferences: number
+    finalBasePrompt: string
+    finalGlobalUc: string
+    finalCharacters: { name?: string, prompt: string, uc: string, center?: { x: number, y: number } }[]
 }
 
 export async function buildNovelAiIllustrationBody(input: BuildNovelAiBodyInput): Promise<BuiltNovelAiRequest> {
@@ -239,7 +242,24 @@ export async function buildNovelAiIllustrationBody(input: BuildNovelAiBodyInput)
         ...(isV5 ? { use_new_shared_trial: true } : {}),
     }
 
-    return { body, width, height, effectiveModel, seed: input.seed, appliedReferences }
+    const finalCharacters = rawChars.map((c, idx) => ({
+        name: c.name,
+        prompt: charPromptEntries[idx].char_caption,
+        uc: charNegativeEntries[idx].char_caption,
+        center: useCoords ? charPromptEntries[idx].centers[0] : undefined,
+    }))
+
+    return {
+        body,
+        width,
+        height,
+        effectiveModel,
+        seed: input.seed,
+        appliedReferences,
+        finalBasePrompt: finalBasePos,
+        finalGlobalUc: finalBaseNeg,
+        finalCharacters,
+    }
 }
 
 export async function extractFirstImageFromZip(zipBytes: Uint8Array): Promise<Uint8Array> {
@@ -271,6 +291,9 @@ export interface GenerateNovelAiIllustrationResult {
     seed: number
     model: string
     appliedReferences: number
+    finalBasePrompt: string
+    finalGlobalUc: string
+    finalCharacters: { name?: string, prompt: string, uc: string, center?: { x: number, y: number } }[]
 }
 
 export async function generateNovelAiIllustration(
@@ -327,6 +350,9 @@ export async function generateNovelAiIllustration(
             seed: built.seed,
             model: built.effectiveModel,
             appliedReferences: built.appliedReferences,
+            finalBasePrompt: built.finalBasePrompt,
+            finalGlobalUc: built.finalGlobalUc,
+            finalCharacters: built.finalCharacters,
         }
     }
 
@@ -338,5 +364,8 @@ export async function generateNovelAiIllustration(
         seed: built.seed,
         model: built.effectiveModel,
         appliedReferences: built.appliedReferences,
+        finalBasePrompt: built.finalBasePrompt,
+        finalGlobalUc: built.finalGlobalUc,
+        finalCharacters: built.finalCharacters,
     }
 }

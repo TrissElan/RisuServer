@@ -428,6 +428,8 @@ export function registerScreenActions(
             random: deps.random,
             logger: deps.logger,
             requestTextWithModel: (model, messages) => getEngine(session).requestTextWithUnifiedModel(model, messages),
+            loadActiveLorebook: async () => (await getEngine(session).loadLorebookPrompt()).actives.map((a) => a.prompt),
+            getPersonaPrompt: () => getEngine(session).selection.personaPrompt(),
             notifyDatabaseChanged: () => server.sessions.notifyDatabaseChanged('characters'),
             markDatabaseChanged: () => server.markDatabaseChanged(session),
             alertError: (msg) => session.dialog.alertError(msg),

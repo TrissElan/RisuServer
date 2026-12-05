@@ -6,6 +6,10 @@ export const REF_ANLAS_PER_IMAGE = 5
 export const REF_MAX_IMAGES = 5
 export const REF_MAX_SETS = 200
 export const REF_STRENGTH_MAX = 5
+export const REF_EXPORT_FORMAT = 'carbon-v5-references'
+export const REF_EXPORT_SCHEMA = 1
+
+const VALID_REF_KINDS: readonly IllustrationReferenceKind[] = ['character', 'style', 'outfit', 'combined']
 
 type RefPart = 'character' | 'style' | 'outfit'
 
@@ -254,4 +258,190 @@ export async function applyV5ReferencesToParams(
     delete params.reference_strength_multiple
 
     return { count: images.length, anlas: images.length * REF_ANLAS_PER_IMAGE }
+}
+
+export interface V5ReferenceTestResult {
+    recognizedTags: string[]
+    matchedSets: IllustrationReferenceSet[]
+    totalImages: number
+    estimatedAnlas: number
+    invalidTriggers: { setId: string, title: string, error: string }[]
+}
+
+// 테스트 프롬프트로 어떤 참고 사진 세트가 매칭되고 Anlas가 얼마나 드는지 검사한다.
+export function testV5ReferenceMatch(
+    sets: readonly IllustrationReferenceSet[],
+    promptText: string,
+): V5ReferenceTestResult {
+    const tags = extractPromptTagSet([promptText])
+    const invalidTriggers: { setId: string, title: string, error: string }[] = []
+    for (const set of sets) {
+        if (!set.trigger.trim()) continue
+        try {
+            parseReferenceTrigger(set.trigger)
+        } catch (err) {
+            invalidTriggers.push({
+                setId: set.id,
+                title: set.title || set.id,
+                error: err instanceof Error ? err.message : String(err),
+            })
+        }
+    }
+    const matchedSets = selectV5ReferenceSets(sets, [promptText])
+    const totalImages = matchedSets.reduce((acc, s) => acc + s.images.length, 0)
+    return {
+        recognizedTags: [...tags],
+        matchedSets,
+        totalImages,
+        estimatedAnlas: totalImages * REF_ANLAS_PER_IMAGE,
+        invalidTriggers,
+    }
+}
+
+export interface V5ReferencesExportSet {
+    id: string
+    kind: IllustrationReferenceKind
+    title: string
+    trigger: string
+    outfit: boolean
+    enabled: boolean
+    images: {
+        id: string
+        strength: number
+        width: number
+        height: number
+        data: string
+    }[]
+}
+
+export interface V5ReferencesExportPayload {
+    format: typeof REF_EXPORT_FORMAT
+    schema: typeof REF_EXPORT_SCHEMA
+    enabled: boolean
+    allowAnlas: boolean
+    sets: V5ReferencesExportSet[]
+    exportedAt: string
+}
+
+// 카본/네온 플러그인과 호환되는 carbon-v5-references JSON 문자열을 만든다.
+export async function exportV5ReferencesJson(
+    sets: readonly IllustrationReferenceSet[],
+    options: { enabled: boolean, allowAnlas: boolean, exportedAt: string },
+    loadImageBase64: (set: IllustrationReferenceSet, image: IllustrationReferenceImage) => Promise<string | null>,
+): Promise<string> {
+    const exportedSets: V5ReferencesExportSet[] = []
+    for (const set of sets) {
+        const images: V5ReferencesExportSet['images'] = []
+        for (const image of set.images) {
+            const base64 = await loadImageBase64(set, image)
+            if (!base64) continue
+            images.push({
+                id: image.id,
+                strength: image.strength,
+                width: image.width,
+                height: image.height,
+                data: base64,
+            })
+        }
+        exportedSets.push({
+            id: set.id,
+            kind: set.kind,
+            title: set.title,
+            trigger: set.trigger,
+            outfit: set.outfit,
+            enabled: set.enabled,
+            images,
+        })
+    }
+    const payload: V5ReferencesExportPayload = {
+        format: REF_EXPORT_FORMAT,
+        schema: REF_EXPORT_SCHEMA,
+        enabled: options.enabled,
+        allowAnlas: options.allowAnlas,
+        sets: exportedSets,
+        exportedAt: options.exportedAt,
+    }
+    return JSON.stringify(payload, null, 2)
+}
+
+export interface ParsedImportedReferenceSet {
+    kind: IllustrationReferenceKind
+    title: string
+    trigger: string
+    outfit: boolean
+    enabled: boolean
+    images: {
+        strength: number
+        width: number
+        height: number
+        base64: string
+    }[]
+}
+
+export interface ParsedV5ReferencesImport {
+    enabled?: boolean
+    allowAnlas?: boolean
+    sets: ParsedImportedReferenceSet[]
+}
+
+// 카본/네온 carbon-v5-references JSON 파일을 검증하고 파싱한다.
+export function parseV5ReferencesImportJson(rawJson: string): ParsedV5ReferencesImport {
+    let parsed: unknown
+    try {
+        parsed = JSON.parse(rawJson)
+    } catch {
+        throw new Error('참고 사진 JSON 파일 형식이 올바르지 않습니다.')
+    }
+    if (!parsed || typeof parsed !== 'object') {
+        throw new Error('참고 사진 JSON 최상위 객체가 없습니다.')
+    }
+    const obj = parsed as Record<string, unknown>
+    if (obj.format !== REF_EXPORT_FORMAT) {
+        throw new Error(`지원하지 않는 참고 사진 파일 형식입니다(${String(obj.format ?? '없음')}).`)
+    }
+    if (obj.schema !== undefined && obj.schema !== REF_EXPORT_SCHEMA) {
+        throw new Error(`지원하지 않는 참고 사진 스키마 버전입니다(${String(obj.schema)}).`)
+    }
+    if (!Array.isArray(obj.sets)) {
+        throw new Error('참고 사진 세트 목록(sets)이 없습니다.')
+    }
+    if (obj.sets.length > REF_MAX_SETS) {
+        throw new Error(`참고 사진 세트는 최대 ${REF_MAX_SETS}개까지만 가져올 수 있습니다.`)
+    }
+
+    const sets: ParsedImportedReferenceSet[] = []
+    for (const rawSet of obj.sets) {
+        if (!rawSet || typeof rawSet !== 'object') continue
+        const rec = rawSet as Record<string, unknown>
+        const kind = VALID_REF_KINDS.includes(rec.kind as IllustrationReferenceKind)
+            ? rec.kind as IllustrationReferenceKind
+            : 'character'
+        const title = String(rec.title ?? '').trim() || '가져온 세트'
+        const trigger = String(rec.trigger ?? '').trim()
+        const outfit = rec.outfit !== false
+        const enabled = rec.enabled !== false
+        const rawImages = Array.isArray(rec.images) ? rec.images.slice(0, REF_MAX_IMAGES) : []
+        const images: ParsedImportedReferenceSet['images'] = []
+        for (const rawImg of rawImages) {
+            if (!rawImg || typeof rawImg !== 'object') continue
+            const img = rawImg as Record<string, unknown>
+            const rawData = typeof img.data === 'string' ? img.data.trim() : ''
+            const cleaned = rawData.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '').replace(/\s+/g, '')
+            if (!cleaned) continue
+            const rawStrength = Number(img.strength)
+            const strength = Number.isFinite(rawStrength)
+                ? Math.max(0, Math.min(REF_STRENGTH_MAX, rawStrength))
+                : 1
+            const width = Math.max(64, Math.round(Number(img.width) || 1024))
+            const height = Math.max(64, Math.round(Number(img.height) || 1024))
+            images.push({ strength, width, height, base64: cleaned })
+        }
+        sets.push({ kind, title, trigger, outfit, enabled, images })
+    }
+
+    return {
+        ...(typeof obj.enabled === 'boolean' ? { enabled: obj.enabled } : {}),
+        ...(typeof obj.allowAnlas === 'boolean' ? { allowAnlas: obj.allowAnlas } : {}),
+        sets,
+    }
 }

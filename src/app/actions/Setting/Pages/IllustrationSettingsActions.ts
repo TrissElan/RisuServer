@@ -2,23 +2,30 @@
 import type { Database } from '../../../../domain/database'
 import {
     DEFAULT_ILLUSTRATION_INSTRUCTION,
+    defaultIllustrationStylePresets,
     normalizeIllustrationSettings,
     type IllustrationDisplayWidth,
     type IllustrationPlacement,
     type IllustrationPositionMode,
     type IllustrationReferenceKind,
+    type IllustrationSeedMode,
     type IllustrationSettings,
     type IllustrationSizeMode,
 } from '../../../../domain/illustration'
+import { resolveUnifiedSlotModel } from '../../../../domain/unifiedModel'
 import {
     REF_MAX_IMAGES,
     REF_MAX_SETS,
     REF_STRENGTH_MAX,
+    exportV5ReferencesJson,
+    parseV5ReferencesImportJson,
     referenceBucketFor,
 } from '../../../../engine/imagegen/v5References'
 import type { BlobStore } from '../../../../ports/blobStore'
+import type { Clock } from '../../../../ports/clock'
 import type { IdGenerator } from '../../../../ports/id'
 import type { ImageProcessor } from '../../../../ports/image'
+import { BrowserBuffer } from '../../../../shared/browserBuffer'
 import type { ActionRegistry } from '../../../session/actions'
 import { ActionInputError } from '../../../session/actions'
 import type { LocalStateAccess } from '../../../session/localState'
@@ -33,6 +40,7 @@ export const ILLUSTRATION_SETTINGS_ACTION = {
     setSetting: `${ILLUSTRATION_SETTINGS}#setSetting`,
     resetInstruction: `${ILLUSTRATION_SETTINGS}#resetInstruction`,
     addStylePreset: `${ILLUSTRATION_SETTINGS}#addStylePreset`,
+    restoreDefaultStylePresets: `${ILLUSTRATION_SETTINGS}#restoreDefaultStylePresets`,
     setStylePresetField: `${ILLUSTRATION_SETTINGS}#setStylePresetField`,
     removeStylePreset: `${ILLUSTRATION_SETTINGS}#removeStylePreset`,
     addReferenceSet: `${ILLUSTRATION_SETTINGS}#addReferenceSet`,
@@ -41,6 +49,9 @@ export const ILLUSTRATION_SETTINGS_ACTION = {
     addReferenceImage: `${ILLUSTRATION_SETTINGS}#addReferenceImage`,
     setReferenceImageStrength: `${ILLUSTRATION_SETTINGS}#setReferenceImageStrength`,
     removeReferenceImage: `${ILLUSTRATION_SETTINGS}#removeReferenceImage`,
+    setReferenceTestPrompt: `${ILLUSTRATION_SETTINGS}#setReferenceTestPrompt`,
+    exportReferencesJson: `${ILLUSTRATION_SETTINGS}#exportReferencesJson`,
+    importReferencesJson: `${ILLUSTRATION_SETTINGS}#importReferencesJson`,
     deleteGalleryItem: `${ILLUSTRATION_SETTINGS}#deleteGalleryItem`,
 } as const
 
@@ -51,19 +62,22 @@ const VALID_PLACEMENTS: readonly IllustrationPlacement[] = ['paragraph', 'top', 
 const VALID_WIDTHS: readonly IllustrationDisplayWidth[] = ['auto', 'narrow', 'medium', 'wide', 'large']
 const VALID_SIZE_MODES: readonly IllustrationSizeMode[] = ['three', 'two', 'fixed', 'free']
 const VALID_POSITION_MODES: readonly IllustrationPositionMode[] = ['risu', 'nai']
+const VALID_SEED_MODES: readonly IllustrationSeedMode[] = ['random', 'response', 'chat']
 const VALID_REF_KINDS: readonly IllustrationReferenceKind[] = ['character', 'style', 'outfit', 'combined']
 
 export function illustrationSettingsLocalState(local: LocalStateAccess) {
     return {
         activeTab: local.store<IllustrationSettingsTab>(ILLUSTRATION_SETTINGS, 'activeTab', () => 'general'),
+        referenceTestPrompt: local.store<string>(ILLUSTRATION_SETTINGS, 'referenceTestPrompt', () => ''),
     }
 }
 
 export interface IllustrationSettingsActionDeps {
     getDatabase: () => Database | undefined
     ids: Pick<IdGenerator, 'uuid'>
-    getEnv: (session: Session) => Pick<SettingEnv, 'pickFiles'>
-    blobStore: Pick<BlobStore, 'set' | 'remove'>
+    clock?: Clock
+    getEnv: (session: Session) => Pick<SettingEnv, 'pickFiles' | 'downloadFile'>
+    blobStore: Pick<BlobStore, 'get' | 'set' | 'remove'>
     image: Pick<ImageProcessor, 'getSize' | 'prepareReferencePng' | 'reencodeImage'>
 }
 
@@ -144,6 +158,17 @@ export function registerIllustrationSettingsActions(
                     if (VALID_POSITION_MODES.includes(v as IllustrationPositionMode)) s.positionMode = v as IllustrationPositionMode
                     break
                 }
+                case 'seedMode': {
+                    const v = parseText(input)
+                    if (VALID_SEED_MODES.includes(v as IllustrationSeedMode)) s.seedMode = v as IllustrationSeedMode
+                    break
+                }
+                case 'chunkMemoryEnabled':
+                    s.chunkMemoryEnabled = parseBoolean(input)
+                    break
+                case 'tagReplaceRules':
+                    s.tagReplaceRules = parseText(input)
+                    break
                 case 'maxPerMessage': {
                     const n = Number(parseText(input))
                     if (Number.isFinite(n)) s.maxPerMessage = Math.max(1, Math.min(3, Math.round(n)))
@@ -193,6 +218,27 @@ export function registerIllustrationSettingsActions(
             })
             if (!s.activeStylePresetId) {
                 s.activeStylePresetId = id
+            }
+        },
+    })
+
+    registry.register<null, null>({
+        name: ILLUSTRATION_SETTINGS_ACTION.restoreDefaultStylePresets,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        run() {
+            const db = deps.getDatabase()
+            if (!db) return
+            const s = ensureSettings(db)
+            const defaults = defaultIllustrationStylePresets()
+            const existingIds = new Set(s.stylePresets.map((p) => p.id))
+            for (const preset of defaults) {
+                if (!existingIds.has(preset.id)) {
+                    s.stylePresets.push(preset)
+                }
+            }
+            if (!s.activeStylePresetId && s.stylePresets.length > 0) {
+                s.activeStylePresetId = s.stylePresets[0].id
             }
         },
     })
@@ -385,6 +431,99 @@ export function registerIllustrationSettingsActions(
         },
     })
 
+    registry.register<null, string>({
+        name: ILLUSTRATION_SETTINGS_ACTION.setReferenceTestPrompt,
+        parseArgs: parseNone,
+        parseInput: parseText,
+        touchesDatabase: false,
+        run({ session, input }) {
+            illustrationSettingsLocalState(session.local).referenceTestPrompt.set(input)
+        },
+    })
+
+    registry.register<null, null>({
+        name: ILLUSTRATION_SETTINGS_ACTION.exportReferencesJson,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        touchesDatabase: false,
+        async run({ session }) {
+            const db = deps.getDatabase()
+            if (!db) return
+            const s = ensureSettings(db)
+            const imageModel = resolveUnifiedSlotModel(db, 'image')
+            const exportedAt = new Date(deps.clock ? deps.clock.now() : 0).toISOString()
+            const jsonText = await exportV5ReferencesJson(
+                s.referenceSets,
+                {
+                    enabled: s.referencesEnabled,
+                    allowAnlas: imageModel?.naiAllowPaid === true,
+                    exportedAt,
+                },
+                async (_set, image) => {
+                    const raw = await deps.blobStore.get(image.assetId)
+                    return raw ? BrowserBuffer.from(raw).toString('base64') : null
+                },
+            )
+            await deps.getEnv(session).downloadFile({
+                name: 'carbon-v5-references.json',
+                data: new TextEncoder().encode(jsonText),
+            })
+        },
+    })
+
+    registry.register<null, null>({
+        name: ILLUSTRATION_SETTINGS_ACTION.importReferencesJson,
+        parseArgs: parseNone,
+        parseInput: parseNone,
+        async run({ session }) {
+            const db = deps.getDatabase()
+            if (!db) return
+            const s = ensureSettings(db)
+            const picked = await deps.getEnv(session).pickFiles(['json'])
+            const file = picked[0]
+            if (!file) return
+            try {
+                const text = new TextDecoder().decode(file.data)
+                const parsed = parseV5ReferencesImportJson(text)
+                if (s.referenceSets.length + parsed.sets.length > REF_MAX_SETS) {
+                    session.dialog.alertError(`참고 사진 세트는 최대 ${REF_MAX_SETS}개까지만 등록할 수 있습니다.`)
+                    return
+                }
+                let importedImages = 0
+                for (const importedSet of parsed.sets) {
+                    const images = []
+                    for (const img of importedSet.images) {
+                        const bytes = Uint8Array.from(BrowserBuffer.from(img.base64, 'base64'))
+                        if (bytes.byteLength === 0) continue
+                        const imgId = deps.ids.uuid()
+                        const assetId = `assets/illref_${imgId.replaceAll('-', '')}.png`
+                        await deps.blobStore.set(assetId, bytes)
+                        images.push({
+                            id: imgId,
+                            assetId,
+                            strength: img.strength,
+                            width: img.width,
+                            height: img.height,
+                        })
+                        importedImages++
+                    }
+                    s.referenceSets.push({
+                        id: deps.ids.uuid(),
+                        kind: importedSet.kind,
+                        title: importedSet.title,
+                        trigger: importedSet.trigger,
+                        outfit: importedSet.outfit,
+                        enabled: importedSet.enabled,
+                        images,
+                    })
+                }
+                await session.dialog.alertNormal(`참고 사진 세트 ${parsed.sets.length}개(이미지 ${importedImages}장)를 불러왔습니다.`)
+            } catch (error) {
+                session.dialog.alertError(`참고 사진 JSON 불러오기 실패: ${error instanceof Error ? error.message : String(error)}`)
+            }
+        },
+    })
+
     registry.register<{ charIndex: number, chatPage: number, msgIndex: number, illustrationId: string }, null>({
         name: ILLUSTRATION_SETTINGS_ACTION.deleteGalleryItem,
         parseArgs(raw) {
@@ -416,8 +555,15 @@ export function registerIllustrationSettingsActions(
             if (msg.illustrations.length === 0) {
                 delete msg.illustrations
             }
-            if (removed?.assetId.startsWith('assets/ill_')) {
-                await deps.blobStore.remove(removed.assetId).catch(() => {})
+            const assetIds = new Set<string>()
+            if (removed?.assetId) assetIds.add(removed.assetId)
+            for (const v of removed?.variants ?? []) {
+                if (v.assetId) assetIds.add(v.assetId)
+            }
+            for (const assetId of assetIds) {
+                if (assetId.startsWith('assets/ill_')) {
+                    await deps.blobStore.remove(assetId).catch(() => {})
+                }
             }
         },
     })

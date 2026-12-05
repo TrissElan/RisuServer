@@ -98,6 +98,8 @@ export function createSessionChatUseCases(
             random: deps.random,
             logger: deps.logger,
             requestTextWithModel: (model, messages) => engine.requestTextWithUnifiedModel(model, messages),
+            loadActiveLorebook: async () => (await engine.loadLorebookPrompt()).actives.map((a) => a.prompt),
+            getPersonaPrompt: () => engine.selection.personaPrompt(),
             notifyDatabaseChanged: () => server.sessions.notifyDatabaseChanged('characters'),
             markDatabaseChanged: () => server.markDatabaseChanged(session),
         }).generateForMessage(charIndex, chatPage, messageIndex, { auto: true }),

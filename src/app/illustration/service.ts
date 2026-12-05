@@ -1,6 +1,7 @@
-// 서버 내장 삽화 생성·재생성·편집·삭제 서비스.
+// 서버 내장 삽화 생성·재생성·후보 전환·편집·삭제 서비스.
 // 브라우저 연결이 끊겨도 서버에서 끝까지 실행되며, 완료/오류 시 DB를 저장하고 모든 세션에 알린다.
-import type { OpenAIChat } from '../../domain/chat'
+import type { Chat, OpenAIChat } from '../../domain/chat'
+import type { character, groupChat } from '../../domain/character'
 import type { Database } from '../../domain/database'
 import {
     normalizeIllustrationSettings,
@@ -8,6 +9,7 @@ import {
     type IllustrationReferenceSet,
     type MessageIllustration,
     type MessageIllustrationPrompt,
+    type MessageIllustrationVariant,
 } from '../../domain/illustration'
 import { extractThoughtsFromMessage } from '../../domain/thoughts'
 import {
@@ -20,7 +22,8 @@ import {
 import {
     buildIllustrationDirectorMessages,
     composeIllustrationPrompts,
-    parseIllustrationDirectorResponse,
+    deriveIllustrationSeed,
+    parseIllustrationDirectorOutput,
     splitMessageParagraphs,
 } from '../../engine/imagegen/illustrationPrompt'
 import { generateNovelAiIllustration } from '../../engine/imagegen/novelaiIllustration'
@@ -33,6 +36,8 @@ import type { Logger } from '../../ports/logger'
 import type { RandomSource } from '../../ports/random'
 import { BrowserBuffer } from '../../shared/browserBuffer'
 
+const MAX_VARIANTS_PER_ILLUSTRATION = 20
+
 export interface IllustrationServiceDeps {
     getDb: () => Database
     blobStore: Pick<BlobStore, 'get' | 'set' | 'remove'>
@@ -44,15 +49,123 @@ export interface IllustrationServiceDeps {
     logger: Logger
     // 모델 관리에 등록된 임의의 Text 모델로 별도 AI 요청을 보낸다.
     requestTextWithModel: (model: UnifiedModel, messages: OpenAIChat[]) => Promise<string>
+    // 현재 채팅의 활성 로어북·페르소나 맥락(선택)
+    loadActiveLorebook?: () => Promise<string[]>
+    getPersonaPrompt?: () => string
     notifyDatabaseChanged: () => void
     markDatabaseChanged: () => void
     alertError?: (message: string) => void
 }
 
 export interface IllustrationService {
-    generateForMessage(charIndex: number, chatPage: number, messageIndex: number, options?: { auto?: boolean }): Promise<void>
-    regenerate(charIndex: number, chatPage: number, messageIndex: number, illustrationId: string, overridePrompt?: MessageIllustrationPrompt, afterParagraph?: number): Promise<void>
+    generateForMessage(
+        charIndex: number,
+        chatPage: number,
+        messageIndex: number,
+        options?: { auto?: boolean, targetParagraph?: number },
+    ): Promise<void>
+    regenerate(
+        charIndex: number,
+        chatPage: number,
+        messageIndex: number,
+        illustrationId: string,
+        overridePrompt?: MessageIllustrationPrompt,
+        afterParagraph?: number,
+    ): Promise<void>
+    selectVariant(
+        charIndex: number,
+        chatPage: number,
+        messageIndex: number,
+        illustrationId: string,
+        delta: number,
+    ): void
     deleteIllustration(charIndex: number, chatPage: number, messageIndex: number, illustrationId: string): Promise<void>
+}
+
+function buildCharacterProfile(db: Database, char: character | groupChat): string {
+    if (char.type === 'group') {
+        const parts: string[] = []
+        for (const memberId of char.characters ?? []) {
+            const member = db.characters?.find((c) => c.type !== 'group' && c.chaId === memberId) as character | undefined
+            if (!member) continue
+            const desc = [member.desc, member.personality, member.scenario].map((s) => (s ?? '').trim()).filter(Boolean).join('\n')
+            if (desc) {
+                parts.push(`[${member.name}]\n${desc.slice(0, 1000)}`)
+            }
+        }
+        return parts.join('\n\n')
+    }
+    const sections: string[] = []
+    if (char.desc?.trim()) sections.push(char.desc.trim())
+    if (char.personality?.trim()) sections.push(`Personality: ${char.personality.trim()}`)
+    if (char.scenario?.trim()) sections.push(`Scenario: ${char.scenario.trim()}`)
+    return sections.join('\n\n')
+}
+
+function buildMemoryContext(chat: Chat): string {
+    const hypaV3 = chat.hypaV3Data?.summaries ?? []
+    if (hypaV3.length > 0) {
+        const pickedIndices = new Set<number>()
+        for (let i = 0; i < hypaV3.length; i++) {
+            if (hypaV3[i].isImportant) pickedIndices.add(i)
+        }
+        for (let i = Math.max(0, hypaV3.length - 5); i < hypaV3.length; i++) {
+            pickedIndices.add(i)
+        }
+        return [...pickedIndices]
+            .sort((a, b) => a - b)
+            .map((i) => hypaV3[i]?.text?.trim() ?? '')
+            .filter(Boolean)
+            .join('\n\n')
+    }
+    if (chat.supaMemoryData?.trim()) {
+        return chat.supaMemoryData.trim()
+    }
+    const v2Chunks = chat.hypaV2Data?.mainChunks ?? []
+    if (v2Chunks.length > 0) {
+        return v2Chunks.slice(-5).map((c) => c.text.trim()).filter(Boolean).join('\n\n')
+    }
+    return ''
+}
+
+function collectPreviousIllustrations(chat: Chat, messageIndex: number): string[] {
+    const result: string[] = []
+    const start = Math.max(0, messageIndex - 6)
+    for (let i = start; i < messageIndex; i++) {
+        const ills = chat.message?.[i]?.illustrations ?? []
+        for (const ill of ills) {
+            if (ill.status === 'done' && ill.prompt.basePrompt.trim()) {
+                result.push(ill.prompt.basePrompt.trim())
+            }
+        }
+    }
+    return result.slice(-3)
+}
+
+function variantFromItem(item: MessageIllustration): MessageIllustrationVariant {
+    return {
+        assetId: item.assetId,
+        width: item.width,
+        height: item.height,
+        seed: item.seed,
+        model: item.model,
+        createdAt: item.createdAt,
+        finalBasePrompt: item.finalBasePrompt,
+        finalGlobalUc: item.finalGlobalUc,
+        finalCharacters: item.finalCharacters,
+    }
+}
+
+function applyVariantToItem(item: MessageIllustration, variant: MessageIllustrationVariant): void {
+    item.assetId = variant.assetId
+    item.width = variant.width
+    item.height = variant.height
+    item.seed = variant.seed
+    item.model = variant.model
+    item.createdAt = variant.createdAt
+    item.finalBasePrompt = variant.finalBasePrompt
+    item.finalGlobalUc = variant.finalGlobalUc
+    item.finalCharacters = variant.finalCharacters
 }
 
 export function createIllustrationService(deps: IllustrationServiceDeps): IllustrationService {
@@ -104,12 +217,19 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
         imageModel: UnifiedModel,
         apiKey: string,
         overridePrompt?: MessageIllustrationPrompt,
+        options?: { seed?: number, appendVariant?: boolean },
     ): Promise<void> => {
         const settings = normalizeIllustrationSettings(target.db.illustrationSettings)
         const prompt = overridePrompt ?? item.prompt
         const stylePresetId = prompt.stylePresetId !== undefined ? prompt.stylePresetId : settings.activeStylePresetId
         const stylePreset = settings.stylePresets.find((p) => p.id === stylePresetId)
-        const composed = composeIllustrationPrompts(prompt, stylePreset, settings.extraPositive, settings.extraNegative)
+        const composed = composeIllustrationPrompts(
+            prompt,
+            stylePreset,
+            settings.extraPositive,
+            settings.extraNegative,
+            settings.tagReplaceRules,
+        )
         const url = resolveUnifiedModelUrl(imageModel)
 
         const result = await generateNovelAiIllustration(
@@ -126,26 +246,58 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 settings,
                 basePrompt: composed.basePrompt,
                 globalUc: composed.globalUc,
-                prompt,
+                prompt: { ...prompt, characters: composed.characters },
+                seed: options?.seed,
             },
         )
 
-        const oldAssetId = item.assetId
         const assetKey = `assets/ill_${deps.ids.uuid().replaceAll('-', '')}.${result.ext}`
         await deps.blobStore.set(assetKey, result.bytes)
 
-        item.assetId = assetKey
-        item.width = result.width
-        item.height = result.height
-        item.seed = result.seed
-        item.model = result.model
+        const newVariant: MessageIllustrationVariant = {
+            assetId: assetKey,
+            width: result.width,
+            height: result.height,
+            seed: result.seed,
+            model: result.model,
+            createdAt: deps.clock.now(),
+            finalBasePrompt: result.finalBasePrompt,
+            finalGlobalUc: result.finalGlobalUc,
+            finalCharacters: result.finalCharacters,
+        }
+
+        const removedAssets: string[] = []
+        if (options?.appendVariant) {
+            const variants = Array.isArray(item.variants) && item.variants.length > 0
+                ? [...item.variants]
+                : (item.assetId ? [variantFromItem(item)] : [])
+            variants.push(newVariant)
+            while (variants.length > MAX_VARIANTS_PER_ILLUSTRATION) {
+                const dropped = variants.shift()
+                if (dropped?.assetId && dropped.assetId.startsWith('assets/ill_')) {
+                    removedAssets.push(dropped.assetId)
+                }
+            }
+            item.variants = variants
+            item.selectedVariant = variants.length - 1
+        } else {
+            if (item.assetId && item.assetId !== assetKey && item.assetId.startsWith('assets/ill_')) {
+                removedAssets.push(item.assetId)
+            }
+            item.variants = [newVariant]
+            item.selectedVariant = 0
+        }
+
+        applyVariantToItem(item, newVariant)
         item.prompt = { ...prompt, stylePresetId }
-        item.createdAt = deps.clock.now()
         item.status = 'done'
         item.error = undefined
 
-        if (oldAssetId && oldAssetId !== assetKey && oldAssetId.startsWith('assets/ill_')) {
-            await deps.blobStore.remove(oldAssetId).catch(() => {})
+        const kept = new Set((item.variants ?? []).map((v) => v.assetId))
+        for (const oldAssetId of removedAssets) {
+            if (!kept.has(oldAssetId)) {
+                await deps.blobStore.remove(oldAssetId).catch(() => {})
+            }
         }
     }
 
@@ -166,7 +318,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             }
 
             const recentContext: { role: 'user' | 'char', text: string }[] = []
-            const startIdx = Math.max(0, messageIndex - 4)
+            const startIdx = Math.max(0, messageIndex - 8)
             for (let i = startIdx; i < messageIndex; i++) {
                 const prev = target.chat.message[i]
                 if (!prev) continue
@@ -177,13 +329,41 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             }
 
             const paragraphs = splitMessageParagraphs(cleanText)
-            const maxCount = auto ? settings.maxPerMessage : 1
+            const targetParagraph = typeof options.targetParagraph === 'number'
+                && Number.isInteger(options.targetParagraph)
+                && options.targetParagraph >= 1
+                ? (paragraphs.length > 0 ? Math.min(paragraphs.length, options.targetParagraph) : options.targetParagraph)
+                : undefined
+            const maxCount = targetParagraph !== undefined ? 1 : (auto ? settings.maxPerMessage : 1)
+
+            const characterProfile = buildCharacterProfile(target.db, target.char)
+            const personaContext = deps.getPersonaPrompt ? deps.getPersonaPrompt().trim() : ''
+            const memoryContext = buildMemoryContext(target.chat)
+            const visualMemory = settings.chunkMemoryEnabled ? target.chat.illustrationChunks : undefined
+            const previousIllustrations = collectPreviousIllustrations(target.chat, messageIndex)
+            let lorebookContext = ''
+            if (deps.loadActiveLorebook) {
+                try {
+                    const actives = await deps.loadActiveLorebook()
+                    lorebookContext = actives.map((s) => s.trim()).filter(Boolean).join('\n\n')
+                } catch (error) {
+                    deps.logger.warn('[삽화 로어북 조회 건너뜀]', error)
+                }
+            }
+
             const directorMessages = buildIllustrationDirectorMessages({
                 instruction: settings.promptInstruction,
                 messageText: cleanText,
                 recentContext,
                 characterName: target.char.name,
                 userName: target.db.username,
+                characterProfile,
+                lorebookContext,
+                personaContext,
+                memoryContext,
+                visualMemory,
+                previousIllustrations,
+                targetParagraph,
                 maxCount,
                 sizeMode: settings.sizeMode,
             })
@@ -195,7 +375,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 assetId: '',
                 width: 1024,
                 height: 1024,
-                afterParagraph: paragraphs.length > 0 ? paragraphs.length : undefined,
+                afterParagraph: targetParagraph ?? (paragraphs.length > 0 ? paragraphs.length : undefined),
                 prompt: {
                     basePrompt: '',
                     globalUc: '',
@@ -210,10 +390,10 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             target.msg.illustrations.push(placeholder)
             deps.notifyDatabaseChanged()
 
-            let specs
+            let output
             try {
                 const rawDirector = await deps.requestTextWithModel(promptModel, directorMessages)
-                specs = parseIllustrationDirectorResponse(rawDirector, maxCount, paragraphs.length)
+                output = parseIllustrationDirectorOutput(rawDirector, maxCount, paragraphs.length)
             } catch (error) {
                 const msg = error instanceof Error ? error.message : String(error)
                 placeholder.status = 'error'
@@ -225,12 +405,21 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 return
             }
 
+            if (settings.chunkMemoryEnabled && Object.keys(output.memoryUpdates).length > 0) {
+                target.chat.illustrationChunks = {
+                    ...(target.chat.illustrationChunks ?? {}),
+                    ...output.memoryUpdates,
+                }
+            }
+
+            const specs = output.specs
             // 첫 번째 슬롯은 기존 플레이스홀더 재사용, 나머지는 새 항목 추가
             const items: MessageIllustration[] = []
             for (let i = 0; i < specs.length; i++) {
                 const spec = specs[i]
+                const chosenParagraph = targetParagraph ?? spec.afterParagraph
                 if (i === 0) {
-                    placeholder.afterParagraph = spec.afterParagraph
+                    placeholder.afterParagraph = chosenParagraph
                     placeholder.prompt = { ...spec.prompt, stylePresetId: settings.activeStylePresetId }
                     items.push(placeholder)
                 } else {
@@ -239,7 +428,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                         assetId: '',
                         width: 1024,
                         height: 1024,
-                        afterParagraph: spec.afterParagraph,
+                        afterParagraph: chosenParagraph,
                         prompt: { ...spec.prompt, stylePresetId: settings.activeStylePresetId },
                         createdAt: deps.clock.now(),
                         status: 'generating',
@@ -250,9 +439,13 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             }
             deps.notifyDatabaseChanged()
 
-            for (const item of items) {
+            const scopeKey = target.chat.id || target.char.chaId || String(charIndex)
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i]
                 try {
-                    await runNovelAiForItem(target, item, imageModel, apiKey)
+                    const baseSeed = deriveIllustrationSeed(settings.seedMode, scopeKey, messageIndex, deps.random)
+                    const seed = settings.seedMode === 'random' ? baseSeed : ((baseSeed + i) >>> 0)
+                    await runNovelAiForItem(target, item, imageModel, apiKey, undefined, { seed })
                 } catch (error) {
                     const msg = error instanceof Error ? error.message : String(error)
                     item.status = 'error'
@@ -293,7 +486,7 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             deps.notifyDatabaseChanged()
 
             try {
-                await runNovelAiForItem(target, item, imageModel, apiKey, overridePrompt)
+                await runNovelAiForItem(target, item, imageModel, apiKey, overridePrompt, { appendVariant: true })
             } catch (error) {
                 const msg = error instanceof Error ? error.message : String(error)
                 item.status = 'error'
@@ -301,6 +494,23 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
                 deps.logger.error('[삽화 재생성 실패]', error)
                 deps.alertError?.(msg)
             }
+            deps.notifyDatabaseChanged()
+            deps.markDatabaseChanged()
+        },
+
+        selectVariant(charIndex, chatPage, messageIndex, illustrationId, delta) {
+            const target = getMessageTarget(charIndex, chatPage, messageIndex)
+            if (!target) return
+            const item = target.msg.illustrations?.find((x) => x.id === illustrationId)
+            if (!item || !Array.isArray(item.variants) || item.variants.length < 2) return
+            const len = item.variants.length
+            const cur = typeof item.selectedVariant === 'number' && item.selectedVariant >= 0 && item.selectedVariant < len
+                ? item.selectedVariant
+                : len - 1
+            const step = Number.isInteger(delta) && delta !== 0 ? delta : 1
+            const next = ((cur + step) % len + len) % len
+            item.selectedVariant = next
+            applyVariantToItem(item, item.variants[next])
             deps.notifyDatabaseChanged()
             deps.markDatabaseChanged()
         },
@@ -314,8 +524,15 @@ export function createIllustrationService(deps: IllustrationServiceDeps): Illust
             if (target.msg.illustrations.length === 0) {
                 delete target.msg.illustrations
             }
-            if (removed?.assetId && removed.assetId.startsWith('assets/ill_')) {
-                await deps.blobStore.remove(removed.assetId).catch(() => {})
+            const assetIds = new Set<string>()
+            if (removed?.assetId) assetIds.add(removed.assetId)
+            for (const v of removed?.variants ?? []) {
+                if (v.assetId) assetIds.add(v.assetId)
+            }
+            for (const assetId of assetIds) {
+                if (assetId.startsWith('assets/ill_')) {
+                    await deps.blobStore.remove(assetId).catch(() => {})
+                }
             }
             deps.notifyDatabaseChanged()
             deps.markDatabaseChanged()

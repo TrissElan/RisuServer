@@ -1,16 +1,29 @@
-// 채팅 응답 문단 분리, 별도 Text AI 용 그림 설명 지시 구성, 응답 JSON 파싱, 그림체 프리셋 결합.
+// 채팅 응답 문단 분리, 별도 Text AI 용 그림 설명 지시 구성, 응답 JSON 파싱, 그림체 템플릿·태그 보정·시드 계산.
 import type {
     IllustrationOrientation,
+    IllustrationSeedMode,
     IllustrationSettings,
     IllustrationStylePreset,
     MessageIllustrationCharacter,
     MessageIllustrationPrompt,
 } from '../../domain/illustration'
 import type { OpenAIChat } from '../../domain/chat'
+import type { RandomSource } from '../../ports/random'
+import { randomInt } from './randomInt'
 
 export interface ParsedIllustrationSpec {
     afterParagraph?: number
     prompt: MessageIllustrationPrompt
+}
+
+export interface ParsedIllustrationDirectorOutput {
+    specs: ParsedIllustrationSpec[]
+    memoryUpdates: Record<string, string>
+}
+
+export interface TagReplaceRule {
+    find: string
+    replace: string
 }
 
 // 채팅 메시지 본문을 빈 줄 기준으로 문단 배열로 나눈다(빈 문단 제외).
@@ -31,8 +44,21 @@ export interface BuildDirectorPromptInput {
     recentContext?: { role: 'user' | 'char', text: string }[]
     characterName?: string
     userName?: string
+    characterProfile?: string
+    lorebookContext?: string
+    personaContext?: string
+    memoryContext?: string
+    visualMemory?: Record<string, string>
+    previousIllustrations?: string[]
+    targetParagraph?: number
     maxCount: number
     sizeMode: IllustrationSettings['sizeMode']
+}
+
+function trimSection(value: string | undefined, maxLen: number): string {
+    const s = String(value ?? '').trim()
+    if (!s) return ''
+    return s.length > maxLen ? `${s.slice(0, maxLen).trimEnd()}...` : s
 }
 
 // 별도 Text AI 모델에 보낼 메시지 목록을 만든다.
@@ -42,10 +68,52 @@ export function buildIllustrationDirectorMessages(input: BuildDirectorPromptInpu
         ? paragraphs.map((p, i) => `[Paragraph ${i + 1}]\n${p}`).join('\n\n')
         : `[Paragraph 1]\n${input.messageText}`
 
+    const sections: string[] = []
+
+    const charProfile = trimSection(input.characterProfile, 3500)
+    if (charProfile) {
+        sections.push(`Character Profile (${input.characterName || 'Character'}):\n${charProfile}`)
+    }
+
+    const personaCtx = trimSection(input.personaContext, 1500)
+    if (personaCtx) {
+        sections.push(`User Persona (${input.userName || 'User'}):\n${personaCtx}`)
+    }
+
+    const loreCtx = trimSection(input.lorebookContext, 5000)
+    if (loreCtx) {
+        sections.push(`Active World Info / Lorebook:\n${loreCtx}`)
+    }
+
+    const memCtx = trimSection(input.memoryContext, 2500)
+    if (memCtx) {
+        sections.push(`Story Memory Summaries:\n${memCtx}`)
+    }
+
+    if (input.visualMemory && Object.keys(input.visualMemory).length > 0) {
+        const lines = Object.entries(input.visualMemory)
+            .filter(([k, v]) => k.trim() !== '' && String(v ?? '').trim() !== '')
+            .map(([k, v]) => `- ${k.trim()}: ${String(v).trim()}`)
+        if (lines.length > 0) {
+            sections.push(`Visual Appearance Memory (carry forward unless explicitly changed in text):\n${lines.join('\n')}`)
+        }
+    }
+
+    const prevIlls = (input.previousIllustrations ?? [])
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(-3)
+    if (prevIlls.length > 0) {
+        sections.push(`Recent Illustration Framing (keep appearance consistent, vary camera/composition naturally):\n${prevIlls.map((p, i) => `${i + 1}. ${p.slice(0, 300)}`).join('\n')}`)
+    }
+
     const contextBlock = (input.recentContext ?? [])
-        .slice(-4)
-        .map((m) => `${m.role === 'user' ? (input.userName || 'User') : (input.characterName || 'Character')}: ${m.text.slice(0, 600)}`)
+        .slice(-8)
+        .map((m) => `${m.role === 'user' ? (input.userName || 'User') : (input.characterName || 'Character')}: ${m.text.slice(0, 1500)}`)
         .join('\n\n')
+    if (contextBlock) {
+        sections.push(`Recent conversation (for visual & state continuity):\n${contextBlock}`)
+    }
 
     const sizeHint = input.sizeMode === 'free'
         ? 'Optional "width" and "height" (multiples of 64, total pixels <= 1048576) may be included when custom aspect ratio fits the scene.'
@@ -55,18 +123,30 @@ export function buildIllustrationDirectorMessages(input: BuildDirectorPromptInpu
                 ? 'Orientation will use the user default size.'
                 : 'Choose "orientation" from "portrait", "landscape", or "square".'
 
-    const userContent = [
-        contextBlock ? `Recent context (for visual continuity only):\n${contextBlock}\n` : '',
-        `Latest response to illustrate (create at most ${Math.max(1, Math.min(3, input.maxCount))} illustration(s)):`,
+    const hasTargetPara = typeof input.targetParagraph === 'number'
+        && Number.isInteger(input.targetParagraph)
+        && input.targetParagraph >= 1
+        && (paragraphs.length === 0 || input.targetParagraph <= paragraphs.length)
+
+    const limit = hasTargetPara ? 1 : Math.max(1, Math.min(3, input.maxCount))
+    const targetHint = hasTargetPara
+        ? `Target paragraph rule: Illustrate specifically the scene in [Paragraph ${input.targetParagraph}] and set "afterParagraph" to ${input.targetParagraph}.`
+        : ''
+
+    sections.push([
+        `Latest response to illustrate (create at most ${limit} illustration(s)):`,
         numbered,
-        '',
+    ].join('\n'))
+
+    sections.push([
+        targetHint,
         `Size rule: ${sizeHint}`,
         'Return ONLY valid JSON matching the schema.',
-    ].filter(Boolean).join('\n')
+    ].filter(Boolean).join('\n'))
 
     return [
         { role: 'system', content: input.instruction },
-        { role: 'user', content: userContent },
+        { role: 'user', content: sections.join('\n\n') },
     ]
 }
 
@@ -103,11 +183,11 @@ function extractJsonObject(raw: string): unknown {
     }
 }
 
-export function parseIllustrationDirectorResponse(
+export function parseIllustrationDirectorOutput(
     rawText: string,
     maxCount: number,
     paragraphCount: number,
-): ParsedIllustrationSpec[] {
+): ParsedIllustrationDirectorOutput {
     const parsed = extractJsonObject(rawText) as Record<string, unknown>
     const listRaw = Array.isArray(parsed?.illustrations)
         ? parsed.illustrations
@@ -171,7 +251,28 @@ export function parseIllustrationDirectorResponse(
     if (specs.length === 0) {
         throw new Error('유효한 그림 설명을 추출하지 못했습니다.')
     }
-    return specs
+
+    const memoryUpdates: Record<string, string> = {}
+    const rawMem = parsed?.memoryUpdates ?? parsed?.memory_updates
+    if (rawMem && typeof rawMem === 'object' && !Array.isArray(rawMem)) {
+        for (const [k, v] of Object.entries(rawMem as Record<string, unknown>)) {
+            const key = k.trim()
+            const val = typeof v === 'string' ? v.trim() : ''
+            if (key && val) {
+                memoryUpdates[key] = val.slice(0, 600)
+            }
+        }
+    }
+
+    return { specs, memoryUpdates }
+}
+
+export function parseIllustrationDirectorResponse(
+    rawText: string,
+    maxCount: number,
+    paragraphCount: number,
+): ParsedIllustrationSpec[] {
+    return parseIllustrationDirectorOutput(rawText, maxCount, paragraphCount).specs
 }
 
 function joinTags(parts: readonly (string | undefined)[]): string {
@@ -181,14 +282,154 @@ function joinTags(parts: readonly (string | undefined)[]): string {
         .join(', ')
 }
 
+// 그림체 프리셋 문자열에 {prompt} 자리가 있으면 그 위치에 끼워 넣고, 없으면 앞에 결합한다.
+export function applyStyleTemplate(template: string | undefined, prompt: string): string {
+    const t = String(template ?? '').trim()
+    const p = String(prompt ?? '').trim().replace(/^,+|,+$/g, '').trim()
+    if (!t) return p
+    if (/\{prompt\}/i.test(t)) {
+        if (!p) {
+            return t
+                .replace(/[+-]?\d+(?:\.\d+)?::\s*\{prompt\}\s*::/gi, '')
+                .replace(/\{prompt\}/gi, '')
+                .replace(/,\s*,+\s*/g, ', ')
+                .replace(/^[\s,]+|[\s,]+$/g, '')
+        }
+        return t
+            .replace(/\{prompt\}/gi, p)
+            .replace(/,\s*,+\s*/g, ', ')
+            .replace(/^[\s,]+|[\s,]+$/g, '')
+    }
+    return joinTags([t, p])
+}
+
+function normalizeTagKey(tag: string): string {
+    return tag.toLowerCase().replaceAll('_', ' ').replace(/\s+/g, ' ').trim()
+}
+
+// 한 줄에 `찾을태그 => 바꿀태그` 또는 `제거할태그 =>` 형식의 보정 규칙을 해석한다.
+export function parseTagReplaceRules(raw: string | undefined): TagReplaceRule[] {
+    const rules: TagReplaceRule[] = []
+    for (const line of String(raw ?? '').split(/\r?\n/)) {
+        const trimmed = line.trim()
+        if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) continue
+        const arrowIdx = trimmed.indexOf('=>')
+        if (arrowIdx < 0) continue
+        const find = trimmed.slice(0, arrowIdx).trim()
+        const replace = trimmed.slice(arrowIdx + 2).trim()
+        if (!find) continue
+        rules.push({ find, replace })
+    }
+    return rules
+}
+
+// NovelAI 가중치 구문(1.2::tag::)을 유지하면서 쉼표 단위 태그 치환/제거를 적용한다.
+export function applyTagReplaceRules(text: string, rules: readonly TagReplaceRule[]): string {
+    if (!text.trim() || rules.length === 0) {
+        return text
+    }
+    const normalizedRules = rules.map((r) => ({
+        findKey: normalizeTagKey(r.find),
+        replace: r.replace,
+    }))
+    const parts = text.split(',')
+    const output: string[] = []
+    let pendingPrefix = ''
+
+    for (const rawPart of parts) {
+        const trimmed = rawPart.trim()
+        if (!trimmed) continue
+
+        let prefix = ''
+        let suffix = ''
+        let core = trimmed
+
+        const preMatch = core.match(/^([+-]?\d+(?:\.\d+)?::\s*)/)
+        if (preMatch) {
+            prefix = preMatch[1]
+            core = core.slice(prefix.length)
+        }
+        const sufMatch = core.match(/(\s*::)$/)
+        if (sufMatch) {
+            suffix = sufMatch[1]
+            core = core.slice(0, core.length - suffix.length)
+        }
+
+        const key = normalizeTagKey(core)
+        let matched = false
+        let replaced = core
+        for (const rule of normalizedRules) {
+            if (rule.findKey === key) {
+                matched = true
+                replaced = rule.replace
+                break
+            }
+        }
+
+        if (matched && replaced === '') {
+            if (prefix && !suffix) {
+                pendingPrefix += prefix
+            } else if (!prefix && suffix && output.length > 0) {
+                output[output.length - 1] = `${output[output.length - 1]}${suffix}`
+            }
+            continue
+        }
+
+        const combinedPrefix = pendingPrefix + prefix
+        pendingPrefix = ''
+        output.push(`${combinedPrefix}${replaced.trim()}${suffix}`)
+    }
+
+    return output.join(', ')
+}
+
 export function composeIllustrationPrompts(
     prompt: MessageIllustrationPrompt,
     stylePreset: IllustrationStylePreset | undefined,
     extraPositive: string,
     extraNegative: string,
-): { basePrompt: string, globalUc: string } {
-    return {
-        basePrompt: joinTags([stylePreset?.positive, prompt.basePrompt, extraPositive]),
-        globalUc: joinTags([stylePreset?.negative, prompt.globalUc, extraNegative]),
+    tagReplaceRulesRaw?: string,
+): { basePrompt: string, globalUc: string, characters: MessageIllustrationCharacter[] } {
+    const rules = parseTagReplaceRules(tagReplaceRulesRaw)
+    const composedBase = joinTags([
+        applyStyleTemplate(stylePreset?.positive, prompt.basePrompt),
+        extraPositive,
+    ])
+    const composedUc = joinTags([
+        applyStyleTemplate(stylePreset?.negative, prompt.globalUc),
+        extraNegative,
+    ])
+    const basePrompt = applyTagReplaceRules(composedBase, rules)
+    const globalUc = applyTagReplaceRules(composedUc, rules)
+    const characters = (prompt.characters ?? []).map((c) => ({
+        ...c,
+        prompt: applyTagReplaceRules(c.prompt, rules),
+        uc: applyTagReplaceRules(c.uc, rules),
+    }))
+    return { basePrompt, globalUc, characters }
+}
+
+function fnv1aUint32(input: string): number {
+    let hash = 0x811c9dc5
+    for (let i = 0; i < input.length; i++) {
+        hash ^= input.charCodeAt(i)
+        hash = Math.imul(hash, 0x01000193)
     }
+    return hash >>> 0
+}
+
+// 시드 고정 모드에 따라 일관된 시드(chat/response) 또는 랜덤 시드를 계산한다.
+export function deriveIllustrationSeed(
+    mode: IllustrationSeedMode,
+    scopeKey: string,
+    messageIndex: number,
+    random: RandomSource,
+): number {
+    if (mode === 'chat') {
+        return fnv1aUint32(`chat:${scopeKey}`)
+    }
+    if (mode === 'response') {
+        return fnv1aUint32(`resp:${scopeKey}:${messageIndex}`)
+    }
+    return randomInt(random, 0, 2 ** 32 - 1)
 }

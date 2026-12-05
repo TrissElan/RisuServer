@@ -3,9 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { defaultIllustrationSettings, type IllustrationReferenceSet } from '../../domain/illustration'
 import { createEmptyUnifiedModel } from '../../domain/unifiedModel'
 import {
+    applyStyleTemplate,
+    applyTagReplaceRules,
     buildIllustrationDirectorMessages,
     composeIllustrationPrompts,
+    deriveIllustrationSeed,
+    parseIllustrationDirectorOutput,
     parseIllustrationDirectorResponse,
+    parseTagReplaceRules,
     splitMessageParagraphs,
 } from './illustrationPrompt'
 import {
@@ -15,12 +20,16 @@ import {
     resolveIllustrationDimensions,
 } from './novelaiIllustration'
 import {
+    REF_EXPORT_FORMAT,
     applyV5ReferencesToParams,
     evaluateReferenceTrigger,
+    exportV5ReferencesJson,
     extractPromptTagSet,
     parseReferenceTrigger,
+    parseV5ReferencesImportJson,
     referenceBucketFor,
     selectV5ReferenceSets,
+    testV5ReferenceMatch,
 } from './v5References'
 
 describe('삽화 그림 설명 파싱 및 문단 분리', () => {
@@ -52,19 +61,73 @@ describe('삽화 그림 설명 파싱 및 문단 분리', () => {
         expect(specs[1].afterParagraph).toBe(3)
     })
 
-    it('그림체 프리셋과 전역 추가 태그를 결합한다', () => {
+    it('그림체 프리셋의 {prompt} 치환과 태그 보정 규칙을 적용한다', () => {
+        expect(applyStyleTemplate('masterpiece, {prompt}, no text', '1girl, smile')).toBe('masterpiece, 1girl, smile, no text')
+        expect(applyStyleTemplate('masterpiece, 1.2::{prompt}::, no text', '')).toBe('masterpiece, no text')
+
+        const rules = parseTagReplaceRules('# 주석\nsimple_background => detailed background\nchibi =>\n')
+        expect(applyTagReplaceRules('1girl, simple background, 1.1::chibi::, smile', rules)).toBe('1girl, detailed background, smile')
+
         const composed = composeIllustrationPrompts(
-            { basePrompt: '1girl, smile', globalUc: 'text', characters: [], orientation: 'square' },
-            { id: 's1', name: '반실사', positive: 'masterpiece', negative: 'lowres' },
+            {
+                basePrompt: '1girl, simple background, smile',
+                globalUc: 'text',
+                characters: [{ name: 'Alice', prompt: 'chibi, blonde hair', uc: '' }],
+                orientation: 'square',
+            },
+            { id: 's1', name: '애니', positive: 'masterpiece, {prompt}, no text', negative: 'lowres' },
             'warm lighting',
             'watermark',
+            'simple background => detailed background\nchibi =>',
         )
-        expect(composed.basePrompt).toBe('masterpiece, 1girl, smile, warm lighting')
+        expect(composed.basePrompt).toBe('masterpiece, 1girl, detailed background, smile, no text, warm lighting')
         expect(composed.globalUc).toBe('lowres, text, watermark')
+        expect(composed.characters[0].prompt).toBe('blonde hair')
+    })
+
+    it('풍부한 맥락(프로필·로어북·페르소나·장기기억·외형기억·지정문단)과 memoryUpdates·시드 고정 모드를 처리한다', () => {
+        const msgs = buildIllustrationDirectorMessages({
+            instruction: 'SYS',
+            messageText: '문단1\n\n문단2',
+            characterName: 'Alice',
+            userName: 'User',
+            characterProfile: 'Silver hair, red eyes',
+            personaContext: 'Tall boy wearing glasses',
+            lorebookContext: 'Old Victorian library',
+            memoryContext: 'Met yesterday in the rain',
+            visualMemory: { Alice: 'silver hair, red eyes, school uniform' },
+            targetParagraph: 2,
+            maxCount: 3,
+            sizeMode: 'three',
+        })
+        expect(msgs[1].content).toContain('Silver hair, red eyes')
+        expect(msgs[1].content).toContain('Tall boy wearing glasses')
+        expect(msgs[1].content).toContain('Old Victorian library')
+        expect(msgs[1].content).toContain('Met yesterday in the rain')
+        expect(msgs[1].content).toContain('- Alice: silver hair, red eyes, school uniform')
+        expect(msgs[1].content).toContain('[Paragraph 2]')
+
+        const out = parseIllustrationDirectorOutput(
+            JSON.stringify({
+                illustrations: [{ afterParagraph: 2, orientation: 'portrait', basePrompt: '1girl', globalUc: '', characters: [] }],
+                memoryUpdates: { Alice: 'silver hair, red eyes, casual hoodie' },
+            }),
+            1,
+            2,
+        )
+        expect(out.memoryUpdates).toEqual({ Alice: 'silver hair, red eyes, casual hoodie' })
+
+        const rand = { random: () => 0.5 }
+        const sChat1 = deriveIllustrationSeed('chat', 'chat-1', 1, rand)
+        const sChat2 = deriveIllustrationSeed('chat', 'chat-1', 5, rand)
+        expect(sChat1).toBe(sChat2)
+        const sResp1 = deriveIllustrationSeed('response', 'chat-1', 1, rand)
+        const sResp2 = deriveIllustrationSeed('response', 'chat-1', 2, rand)
+        expect(sResp1).not.toBe(sResp2)
     })
 })
 
-describe('V5 참고 사진 트리거·우선순위·버킷', () => {
+describe('V5 참고 사진 트리거·우선순위·버킷·JSON 호환', () => {
     it('AND/OR/중괄호 트리거 조건식을 평가하고 가중치·밑줄·대소문자를 정규화한다', () => {
         const tree = parseReferenceTrigger('Alice & {school_uniform | gym uniform}')
         const tags1 = extractPromptTagSet(['1.2::alice::, school uniform, indoors'])
@@ -98,6 +161,30 @@ describe('V5 참고 사진 트리거·우선순위·버킷', () => {
         expect(params.director_reference_images).toEqual(['BASE64PNG'])
         expect(params.director_reference_strength_values).toEqual([1.5])
         expect(params.director_reference_secondary_strength_values).toEqual([0])
+    })
+
+    it('참고 사진 조건 테스트와 carbon-v5-references JSON 내보내기·불러오기가 왕복 호환된다', async () => {
+        const sets: IllustrationReferenceSet[] = [
+            { id: 'c1', kind: 'character', title: '앨리스', trigger: 'alice&{school uniform|casual}', outfit: true, enabled: true, images: [{ id: 'i1', assetId: 'assets/illref_1.png', strength: 1.2, width: 1024, height: 1024 }] },
+            { id: 'bad', kind: 'style', title: '문법오류', trigger: 'alice&{broken', outfit: false, enabled: true, images: [{ id: 'i2', assetId: 'assets/illref_2.png', strength: 1, width: 1024, height: 1024 }] },
+        ]
+        const test = testV5ReferenceMatch(sets, '1girl, alice, school uniform')
+        expect(test.matchedSets.map((s) => s.id)).toEqual(['c1'])
+        expect(test.estimatedAnlas).toBe(5)
+        expect(test.invalidTriggers).toHaveLength(1)
+
+        const json = await exportV5ReferencesJson(
+            [sets[0]],
+            { enabled: true, allowAnlas: true, exportedAt: '2026-12-05T00:00:00.000Z' },
+            async () => 'AQIDBA==',
+        )
+        expect(json).toContain(REF_EXPORT_FORMAT)
+        const parsed = parseV5ReferencesImportJson(json)
+        expect(parsed.enabled).toBe(true)
+        expect(parsed.allowAnlas).toBe(true)
+        expect(parsed.sets).toHaveLength(1)
+        expect(parsed.sets[0].title).toBe('앨리스')
+        expect(parsed.sets[0].images[0].base64).toBe('AQIDBA==')
     })
 })
 

@@ -36,6 +36,8 @@ export interface Chat{
     // 채팅방별 통합 모델·프롬프트 프리셋 바인딩(비어 있으면 전역 기본 설정 사용)
     unifiedModelBinding?: ChatUnifiedModelBinding
     bindedBotPreset?: string
+    // 채팅방별 삽화 외형·복장 기억 메모(등장인물 이름 -> 외형 태그)
+    illustrationChunks?: Record<string, string>
 }
 
 // 원본: reference/src/ts/storage/database.svelte.ts:1886-1891

@@ -72,7 +72,7 @@ export interface SettingActionDeps {
     ids: IdGenerator
     // 원본 saveAsset, readImage
     assets: Pick<CardAssetStore, 'saveAsset' | 'readImage'>
-    blobStore?: Pick<BlobStore, 'set' | 'remove'>
+    blobStore?: Pick<BlobStore, 'get' | 'set' | 'remove'>
     image: Pick<ImageProcessor, 'encodeJpeg' | 'reencodeImage' | 'solidColorPng'> & Partial<Pick<ImageProcessor, 'getSize' | 'prepareReferencePng'>>
     // 원본 sleep (util.ts). 세션과 상관없다.
     sleep: (ms: number) => Promise<void>
@@ -151,8 +151,10 @@ export function registerSettingActions(registry: ActionRegistry, deps: SettingAc
     registerIllustrationSettingsActions(registry, {
         getDatabase,
         ids: deps.ids,
+        clock: deps.clock,
         getEnv: deps.getEnv,
         blobStore: deps.blobStore ?? {
+            async get() { return null },
             async set() {},
             async remove() {},
         },
